@@ -1,74 +1,68 @@
 'use strict'
+
+const crypto = require('node:crypto')
 const JWT = require('jsonwebtoken')
 const asyncHandle = require('../helpers/asyncHandler')
-const { AuthFailureError, AuthNotFound } = require('../core/error.response')
+const { AuthFailureError } = require('../core/error.response')
 const { findUserID } = require('../services/keyToken.service')
 
 const HEADER = {
-    API_KEY: 'x-api-key',
     CLIENT_ID: 'x-client-id',
     AUTHORIZATION: 'authorization',
     REFRESHTOKEN: 'refreshtoken'
-  }
+}
 
 const createTokenPair = async (payload, publicKey, privateKey) => {
-    try {
-        const accessToken = await JWT.sign(payload, publicKey, {
-            expiresIn: '2 days'
-        })
-
-        const refreshToken = await JWT.sign(payload, privateKey, {
-            expiresIn: '7 days'
-        })
-
-        JWT.verify(accessToken, publicKey, (err, decode) => {
-            if (err) {
-                // console.log('err::', err);
-            } else {
-                // console.log('decode', decode);
-            }
-        })
-
-        return { accessToken, refreshToken }
-    } catch (error) {
-        return error
+    // The random id keeps two tokens made in the same second different
+    const sign = (key, expiresIn) => JWT.sign(payload, key, { expiresIn, jwtid: crypto.randomUUID() })
+    return {
+        accessToken: sign(publicKey, '2 days'),
+        refreshToken: sign(privateKey, '7 days')
     }
 }
 
-const authentication = asyncHandle(async (req, res, next) => {
+const verifyJWT = (token, keySecret) => JWT.verify(token, keySecret)
+
+const findKeyStore = async (req) => {
     const userID = req.headers[HEADER.CLIENT_ID]
-    if (!userID) throw new AuthFailureError('Invalid Request')
+    if (!/^[0-9a-f]{24}$/i.test(userID)) throw new AuthFailureError('Invalid Request')
 
-    const keyStore = await findUserID( userID )
-    if (!keyStore) throw new AuthNotFound('Not found key store')
+    const keyStore = await findUserID(userID)
+    if (!keyStore) throw new AuthFailureError('Please log in again')
+    return { userID, keyStore }
+}
 
-    const accessToken = req.headers[HEADER.AUTHORIZATION]
-    if(!accessToken) throw new AuthFailureError('Invalid Request')
+const checkOwner = (decodeUser, userID) => {
+    if (decodeUser.userID !== userID) throw new AuthFailureError('Invalid User')
+    return decodeUser
+}
 
-    if (req.headers[HEADER.REFRESHTOKEN]) {
-        try {
-            const refreshToken = req.headers[HEADER.REFRESHTOKEN]
-            const decodeUser = JWT.verify( refreshToken, keyStore.privateKey )
-            if (userID !== decodeUser.userID && !decodeUser) {
-                throw new AuthFailureError('Invalid User')
-            }
-            req.keyStore = keyStore
-            req.user = decodeUser
-            req.refreshToken = refreshToken
-            return next();
-        } catch (error) {
-            throw error
-        }
-    }
+/** For every private route. Accepts the access token only. */
+const authentication = asyncHandle(async (req, res, next) => {
+    const { userID, keyStore } = await findKeyStore(req)
+    const accessToken = req.headers[HEADER.AUTHORIZATION]?.replace(/^Bearer /i, '')
+    if (!accessToken) throw new AuthFailureError('Invalid Request')
 
+    req.user = checkOwner(verifyJWT(accessToken, keyStore.publicKey), userID)
+    req.keyStore = keyStore
+    return next()
 })
 
-const verifyJWT = async (token, keySecret) => {
-    return await JWT.verify(token, keySecret)
-}
+/** Only for the route that trades a refresh token for a new pair. */
+const authenticationRefresh = asyncHandle(async (req, res, next) => {
+    const { userID, keyStore } = await findKeyStore(req)
+    const refreshToken = req.headers[HEADER.REFRESHTOKEN]
+    if (!refreshToken) throw new AuthFailureError('Invalid Request')
+
+    req.user = checkOwner(verifyJWT(refreshToken, keyStore.privateKey), userID)
+    req.keyStore = keyStore
+    req.refreshToken = refreshToken
+    return next()
+})
 
 module.exports = {
     createTokenPair,
     authentication,
+    authenticationRefresh,
     verifyJWT
 }

@@ -1,46 +1,10 @@
 'use strict'
 
-// level 0
-// const config = {
-//     app: {
-//         port: 3000
-//     },
-//     db: {
-//         host: 'hoanggghck',
-//         usename: 'hoanggghck',
-//         port: 27107,
-//         name: 'db',
-//         password: 'L9915173l'
-//     }
-// }
-// level 1
-
-const dev = {
-    app: {
-        port: 3000
-    },
-    db: {
-        usename: process.env.DEV_USERNAME,
-        port: 27107,
-        url: process.env.DEV_URL,
-        password: process.env.DEV_DB_PASSWORD,
-        dbName: process.env.DEV_DB_NAME
-    }
+// Read when it is needed, so tests can set the variables first
+const getMongoConfig = () => {
+    const { MONGODB_URI, MONGODB_DB_NAME } = process.env
+    if (!MONGODB_URI) throw new Error('MONGODB_URI is missing. Copy .env.example to .env and fill it in.')
+    return { uri: MONGODB_URI, dbName: MONGODB_DB_NAME || 'shop' }
 }
 
-const product = {
-    app: {
-        port: 3000
-    },
-    db: {
-        host: 'hoanggghck',
-        usename: 'hoanggghck',
-        port: 27107,
-        name: 'db',
-        password: 'L9915173l'
-    }
-}
-const config = { dev, product }
-
-const env = process.env.NODE_ENV || 'dev'
-module.exports = config[env]
+module.exports = { getMongoConfig }

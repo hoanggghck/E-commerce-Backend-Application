@@ -7,8 +7,7 @@ const asyncHandle = require('../../helpers/asyncHandler')
 const { authentication } = require('../../auth/authUtils')
 const cartController = require('../../controllers/cart.controller')
 
-
-// Authen
+router.use(authentication)
 router.post('', asyncHandle(cartController.addToCart))
 router.delete('', asyncHandle(cartController.deleteCart))
 router.post('/update', asyncHandle(cartController.updateCart))

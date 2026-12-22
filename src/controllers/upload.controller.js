@@ -8,7 +8,7 @@ class UploadController {
     upload = async (req, res, next) => {
         new Success({
             message: "Upload Success",
-            metadata: await uploadImageFormUrl()
+            metadata: await uploadImageFormUrl({ url: req.body.url, shopId: req.user.userID })
         }).send(res)
     }
 
@@ -32,7 +32,8 @@ class UploadController {
         new Success({
             message: "Upload Success",
             metadata: await uploadImageFormLocal({
-                path: file.path
+                path: file.path,
+                shopId: req.user.userID
             })
         }).send(res)
     }

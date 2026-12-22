@@ -5,6 +5,8 @@ const {Types} = require('mongoose')
 
 const convertToObjectId = id => new Types.ObjectId(id)
 
+const roundMoney = value => Math.round(value * 100) / 100
+
 const getInforData = ({ fields = [], object = {} }) => {
     return _.pick(object, fields)
 }
@@ -19,7 +21,8 @@ const unGetSelectData = (select = []) => {
 
 const removeUnderfineValueInObject = (obj) => {
     Object.keys(obj).forEach( key => {
-        if (!obj[key]) {
+        // 0 and '' are real values
+        if (obj[key] === undefined || obj[key] === null) {
             delete obj[key]
         }
     })
@@ -31,7 +34,7 @@ const removeUnderfineValueInObject = (obj) => {
 const updateNestedObject = obj => {
     const final = {}
     Object.keys(obj).forEach(key => {
-        if (typeof obj[key] === 'object' && !Array.isArray(obj[key])) {
+        if (_.isPlainObject(obj[key])) {
             const response = updateNestedObject(obj[key])
             Object.keys(response).forEach( a => {
                 final[`${key}.${a}`] = response[a]
@@ -51,6 +54,7 @@ module.exports = {
     removeUnderfineValueInObject,
     updateNestedObject,
     convertToObjectId,
+    roundMoney,
     StatusCodes: require('./statusCodes.js'),
     ReasonPhrases: require('./reasonPhrases'),
 }

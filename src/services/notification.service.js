@@ -1,63 +1,36 @@
 'use strict'
 
-const { notification } = require("../models/notification.model")
+const { notification } = require('../models/notification.model')
+const { toPaging } = require('../utils/validate')
 
-const pushNotiToSystem = async ({
-    type = 'SHOP-01',
-    receiveId = 1,
-    senderId = 1,
-    options = {}
-}) => {
-    let noti_content
-    if (type === 'SHOP-01') {
-        noti_content = `Shop vừa mới thêm sản phẩm vào cửa hàng`
-    } else if (type === 'PROMOTION-01'){
-        noti_content = `Shop vừa add thêm voucher mới`
-    }
-    const newNoti = await notification.create({
+const CONTENT = {
+    'ORDER-01': 'You have a new order',
+    'ORDER-02': 'An order failed',
+    'PROMOTION-01': 'A new discount code is ready',
+    'SHOP-01': 'A new product was added to the shop'
+}
+
+const pushNotiToSystem = async ({ type, receiveId, senderId, options = {} }) => {
+    return await notification.create({
         noti_type: type,
-        noti_content: noti_content,
+        noti_content: CONTENT[type],
         noti_senderId: senderId,
         noti_receiveId: receiveId,
         noti_options: options
     })
-    return newNoti;
 }
 
-const listUserById = async ({
-    userId = 1,
-    type = 'All',
-    isRead = 0
-}) => {
-    const match = {
+const listUserById = async ({ userId, type = 'All', ...paging }) => {
+    const { limit, page } = toPaging(paging)
+    return await notification.find({
         noti_receiveId: userId,
-    }
-    if (type !== 'All') {
-        match['noti_type'] = type   
-    }
-
-    return await notification.aggregate([
-        {
-            $match: match
-        },
-        {
-            $project: {
-                noti_type: 1,
-                noti_senderId: 1,
-                noti_receiveId: 1,
-                noti_content: {
-                    $concat: [
-                        {
-                            $substr: ['$noti_options.shop_name', 0 , -1 ]
-                        },
-                        '$noti_content',
-                    ]
-                },
-                createAt: 1,
-                noti_options: 1
-            }
-        }
-    ])
+        ...(type !== 'All' && { noti_type: String(type) })
+    })
+        .sort({ _id: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .select('noti_type noti_senderId noti_content noti_options createdAt')
+        .lean()
 }
 
 module.exports = {

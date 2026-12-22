@@ -1,128 +1,92 @@
 'use strict'
 const bcrypt = require('bcrypt')
-const crypto = require('node:crypto')
 
-const shopModel = require("../models/shop.model");
-const KeyTokenService = require('./keyToken.service');
-const { createTokenPair, verifyJWT } = require('../auth/authUtils');
-const { getInforData } = require('../utils');
-const { BadRequestError, AuthFailureError, ForbiddenError } = require('../core/error.response');
-const { generateToken } = require('../utils/token');
-const { findShopByEmail } = require('./shop.service');
+const shopModel = require('../models/shop.model')
+const KeyTokenService = require('./keyToken.service')
+const { createTokenPair } = require('../auth/authUtils')
+const { getInforData } = require('../utils')
+const { toText } = require('../utils/validate')
+const { BadRequestError, AuthFailureError, ForbiddenError, ConflictRequestError } = require('../core/error.response')
+const { generateToken } = require('../utils/token')
 
 const RoleShop = {
-    SHOP: "SHOP",
+    SHOP: 'SHOP',
     WRITER: 'WRITER',
     EDITOR: 'EDITOR',
     ADMIN: 'ADMIN'
 }
 
-class AccessService {
-    /* 
-        chech Token used
-    */
+const MIN_PASSWORD = 8
+const toEmail = (value) => toText(value, 'email').toLowerCase()
 
+/** Creates fresh keys and tokens, and remembers them for this shop */
+const startSession = async (shop) => {
+    const { privateKey, publicKey } = generateToken()
+    const tokens = await createTokenPair({ userID: shop._id, email: shop.email }, publicKey, privateKey)
+    await KeyTokenService.createKeyToken({
+        userID: shop._id,
+        refreshToken: tokens.refreshToken,
+        privateKey, publicKey
+    })
+    return {
+        shop: getInforData({ fields: ['_id', 'name', 'email'], object: shop }),
+        tokens
+    }
+}
+
+class AccessService {
+    /*
+        A refresh token works once. If a used one comes back, somebody copied it,
+        so the whole session ends and the shop has to log in again.
+    */
     static handleRefreshToken = async ({ keyStore, user, refreshToken }) => {
         const { userID, email } = user
-        if (keyStore.refreshTokensUsed.includes(refreshToken)) {
-            await KeyTokenService.deleteKeyByUserID(userID)
-            throw new ForbiddenError('Something wrong happend!! Pls relogin')
+        const endSession = async () => {
+            await KeyTokenService.removeKeyByID(keyStore._id)
+            throw new ForbiddenError('This refresh token was used before. Please log in again')
         }
-        if (keyStore.refreshToken !== refreshToken) throw new AuthFailureError('Shop not registed')
+        if (keyStore.refreshTokensUsed.includes(refreshToken)) return await endSession()
+        if (keyStore.refreshToken !== refreshToken) throw new AuthFailureError('Invalid refresh token')
 
-        const foundShop = await findShopByEmail({ email })
-        if (!foundShop) throw new AuthFailureError('Shop not registed 2')
-
-        const tokens = await createTokenPair({ userID: foundShop._id, email }, keyStore.publicKey, keyStore.privateKey)
-        await keyStore.updateOne({
-            $set: {
-                refreshToken: tokens.refreshToken,
-                accessToken: tokens.accessToken
-            },
-            $addToSet: {
-                refreshTokensUsed: refreshToken
-            }
+        const tokens = await createTokenPair({ userID, email }, keyStore.publicKey, keyStore.privateKey)
+        const rotated = await KeyTokenService.rotateRefreshToken({
+            id: keyStore._id,
+            oldToken: refreshToken,
+            newToken: tokens.refreshToken
         })
+        if (!rotated) return await endSession()
 
-        return {
-            user,
-            tokens
-        }
+        return { user: { userID, email }, tokens }
     }
 
-    /*
-        1. check Email
-        2. check Password
-        3. create AT & RT
-        4. generate tokens
-        5. get data return login
-    */
-    static logIn = async ({ email, password, refreshToken = null }) => {
-        // 1
-        const shopFind = await shopModel.findOne({ email }).lean()
-        if (!shopFind) throw new BadRequestError('Shop not registed!')
-        // 2
-        const match = await bcrypt.compare(password, shopFind.password)
-        if (!match) throw new AuthFailureError('Authen Error')
-        // 3
-        const { privateKey, publicKey } = generateToken()
-        // 4
-        const tokens = await createTokenPair({ userID: shopFind._id, email }, publicKey, privateKey)
+    static logIn = async ({ email, password }) => {
+        const shop = await shopModel.findOne({ email: toEmail(email) }).lean()
+        const match = shop && await bcrypt.compare(toText(password, 'password'), shop.password)
+        // Same answer for both cases, so nobody can probe which emails exist
+        if (!match) throw new AuthFailureError('Wrong email or password')
 
-        await KeyTokenService.createKeyToken({
-            userID: shopFind._id,
-            refreshToken: tokens.refreshToken,
-            privateKey, publicKey
-        })
-
-        return {
-            shop: getInforData({ fields: ['_id', 'name', 'email'], object: shopFind }),
-            tokens
-        }
+        return await startSession(shop)
     }
 
     static logOut = async ({ keyStore }) => {
-        const delKey = await KeyTokenService.removeKeyByID(keyStore._id)
-        return delKey
+        return await KeyTokenService.removeKeyByID(keyStore._id)
     }
 
     static signUp = async ({ name, email, password }) => {
-        const hodelShop = await shopModel.findOne({ email }).lean()
-
-        if (hodelShop) {
-            throw new BadRequestError('Error: Shop already register')
+        const shopName = toText(name, 'name')
+        const shopEmail = toEmail(email)
+        if (toText(password, 'password').length < MIN_PASSWORD) {
+            throw new BadRequestError(`password needs at least ${MIN_PASSWORD} characters`)
         }
+        if (await shopModel.exists({ email: shopEmail })) throw new ConflictRequestError('Shop already registered')
 
-        const passwordHash = await bcrypt.hash(password, 10)// độ phức tạp pasword = 10
-        const newShop = await shopModel.create({
-            name, email, password: passwordHash, roles: [RoleShop.SHOP]
+        const shop = await shopModel.create({
+            name: shopName,
+            email: shopEmail,
+            password: await bcrypt.hash(password.trim(), 10),
+            roles: [RoleShop.SHOP]
         })
-
-        if (newShop) {
-            // create private key, publickey
-
-            const { privateKey, publicKey } = generateToken()
-
-            const keyStore = await KeyTokenService.createKeyToken({
-                userID: newShop._id,
-                publicKey,
-                privateKey
-            })
-
-            if (!keyStore) {
-                return {
-                    code: 'xxx',
-                    message: 'keyStore error'
-                }
-            }
-
-            const tokens = await createTokenPair({ userID: newShop._id, email }, publicKey, privateKey)
-
-            return {
-                shop: getInforData({ fields: ['_id', 'name', 'email'], object: newShop }),
-                tokens
-            }
-        }
+        return await startSession(shop)
     }
 }
 

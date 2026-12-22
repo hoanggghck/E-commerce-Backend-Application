@@ -1,56 +1,143 @@
 'use strict'
 
-const { NotFoundError, BadRequestError } = require("../core/error.response")
-const { cart } = require("../models/cart.model")
-const { findCartById } = require("../models/repositories/cart.repo")
-const { checkProductByServer } = require("../models/repositories/product.repo")
-const { getDiscountAmount } = require("./discount.service")
+const { Types } = require('mongoose')
+const { BadRequestError, NotFoundError } = require('../core/error.response')
+const { withTransaction } = require('../helpers/transaction')
+const { order } = require('../models/order.model')
+const { findActiveCart, completeCart } = require('../models/repositories/cart.repo')
+const { reserveStock } = require('../models/repositories/inventory.repo')
+const { findProductsOnSale } = require('../models/repositories/product.repo')
+const { roundMoney } = require('../utils')
+const { toObjectId, toPaging, toText } = require('../utils/validate')
+const DiscountService = require('./discount.service')
+const { pushNotiToSystem } = require('./notification.service')
+
+const sum = (list, key) => roundMoney(list.reduce((total, item) => total + item[key], 0))
+
+/** [{ shopId, codeId }] → Map, one code per shop */
+const readDiscounts = (discounts = []) => {
+    if (!Array.isArray(discounts)) throw new BadRequestError('discounts must be a list')
+    return new Map(discounts.map(item => [
+        toObjectId(item?.shopId, 'shopId').toString(),
+        toText(item?.codeId, 'codeId').toUpperCase()
+    ]))
+}
+
+/** Groups the cart by shop, with the names and prices the products have right now */
+const priceCart = async (cart, session) => {
+    const products = await findProductsOnSale(cart.cart_products.map(p => p.productId), session)
+    const byId = new Map(products.map(p => [p._id.toString(), p]))
+    const shops = new Map()
+    for (const { productId, quantity } of cart.cart_products) {
+        const found = byId.get(productId.toString())
+        if (!found) throw new BadRequestError(`Product ${productId} is no longer sold. Remove it from the cart`)
+        const shopId = found.product_shop.toString()
+        if (!shops.has(shopId)) shops.set(shopId, [])
+        shops.get(shopId).push({ productId, name: found.product_name, price: found.product_price, quantity })
+    }
+    return shops
+}
 
 class CheckoutService {
-    static async checkoutReview({
-        cartId, userId, shop_order_ids
-    }) {
-        const foundCart = await findCartById(cartId)
+    /** What the buyer would pay. Changes nothing. */
+    static async checkoutReview({ userId, discounts, session }) {
+        const codes = readDiscounts(discounts)
+        const cart = await findActiveCart({ userId, session })
+        if (!cart?.cart_products.length) throw new BadRequestError('The cart is empty')
 
-        if(!foundCart) throw new NotFoundError('Cart not existed!!!')
-        
-        const checkoutOrder = {
-            totalPrice: 0, // Tong tien hang
-            feeShip: 0, // phi van chuyen
-            totalDiscount: 0, //Tong giam gia
-            totalCheckout: 0 // So tien phai tra
-        },
-        shopOrderIdsNews = []
-
-        for (i = 0; i <= shopOrderIdsNews.length; i++) {
-            const {shopId, shop_discounts = [], item_products = []} = shopOrderIdsNews[i]
-            const checkProductServer = await checkProductByServer(item_products)
-            if (!checkProductByServer[0]) throw new BadRequestError('order wrong!!!')
-            const checkoutPrice = checkProductServer.reduce((acc, product) => {
-                return acc + (product.quantity * product.price)
-            }, 0)
-
-            checkoutOrder.totalPrice += checkoutPrice
-
-            const itemCheckout =  {
-                shopId,
-                shop_discounts,
-                priceRaw: checkoutPrice, // Tien trc khi giam gia
-                priceApplyDiscount: checkoutPrice,
-                item_products: checkProductServer
-            }
-
-            if(shop_discounts.length > 0) {
-                // gia su chi co mot discount
-                const {totalPrice, discount} = await getDiscountAmount({
-                    codeId: shop_discounts[0].codeId,
-                    userId,
-                    shopId,
-                    products: checkProductServer
-                })
-            }
+        const shops = await priceCart(cart, session)
+        for (const shopId of codes.keys()) {
+            if (!shops.has(shopId)) throw new BadRequestError(`Nothing in the cart is from shop ${shopId}`)
         }
 
+        const shopOrders = []
+        // One after another: a transaction cannot run queries in parallel
+        for (const [shopId, items] of shops) {
+            const priceRaw = roundMoney(items.reduce((total, p) => total + p.price * p.quantity, 0))
+            const codeId = codes.get(shopId) ?? null
+            const applied = codeId
+                ? await DiscountService.applyDiscount({ codeId, userId, shopId, products: items, session })
+                : { discount: 0, discountId: null }
+            shopOrders.push({
+                shopId,
+                codeId,
+                discountId: applied.discountId,
+                priceRaw,
+                discount: applied.discount,
+                priceApplyDiscount: roundMoney(priceRaw - applied.discount),
+                item_products: items
+            })
+        }
+
+        const totalPrice = sum(shopOrders, 'priceRaw')
+        const totalDiscount = sum(shopOrders, 'discount')
+        const feeShip = 0
+        return {
+            cartId: cart._id,
+            checkoutOrder: {
+                totalPrice,
+                feeShip,
+                totalDiscount,
+                totalCheckout: roundMoney(totalPrice + feeShip - totalDiscount)
+            },
+            shopOrders
+        }
+    }
+
+    /**
+     * Places the order. Stock, discount codes, the cart and the order change together:
+     * if one item is sold out, nothing is taken.
+     */
+    static async orderByUser({ userId, discounts, address }) {
+        const order_address = toText(address, 'address')
+
+        const newOrder = await withTransaction(async session => {
+            const { cartId, checkoutOrder, shopOrders } = await CheckoutService.checkoutReview({ userId, discounts, session })
+            const orderId = new Types.ObjectId()
+
+            for (const { productId, name, quantity } of shopOrders.flatMap(shop => shop.item_products)) {
+                const isReserved = await reserveStock({ productId, quantity, orderId, session })
+                if (!isReserved) throw new BadRequestError(`Not enough stock for ${name}`)
+            }
+            for (const { discountId } of shopOrders) {
+                if (discountId) await DiscountService.useDiscount({ discountId, userId, session })
+            }
+            if (!await completeCart({ cartId, session })) throw new BadRequestError('This cart was already ordered')
+
+            const [created] = await order.create([{
+                _id: orderId,
+                order_userId: userId,
+                order_checkout: checkoutOrder,
+                order_shops: shopOrders,
+                order_address
+            }], { session })
+            return created
+        })
+
+        for (const { shopId } of newOrder.order_shops) {
+            pushNotiToSystem({
+                type: 'ORDER-01',
+                receiveId: shopId,
+                senderId: userId,
+                options: { orderId: newOrder._id }
+            }).catch(console.error)
+        }
+        return newOrder
+    }
+
+    static async getOrdersByUser({ userId, ...paging }) {
+        const { limit, page } = toPaging(paging)
+        return await order.find({ order_userId: userId })
+            .sort({ _id: -1 })
+            .skip((page - 1) * limit)
+            .limit(limit)
+            .lean()
+    }
+
+    static async getOneOrderByUser({ userId, orderId }) {
+        const found = await order.findOne({ _id: toObjectId(orderId, 'orderId'), order_userId: userId }).lean()
+        if (!found) throw new NotFoundError('Order not found')
+        return found
     }
 }
 

@@ -1,96 +1,38 @@
 'use strict'
 
-const { NotFoundError } = require("../core/error.response")
-const {cart} = require("../models/cart.model")
-const { getProductById } = require("../models/repositories/product.repo")
+const { NotFoundError } = require('../core/error.response')
+const { findProductsOnSale } = require('../models/repositories/product.repo')
+const { findActiveCart, addQuantity, setQuantity, removeProduct } = require('../models/repositories/cart.repo')
+const { toObjectId, toQuantity } = require('../utils/validate')
 
+/** The cart keeps product ids and quantities only. Prices are read at checkout, so they are never stale. */
 class CartService {
-    static async createUserCart({ userId, product}) {
-        const 
-            query = {cart_userID: userId, cart_state: 'active'},
-            updateOrInsert = {
-                $addToSet: {
-                    cart_products: product
-                }
-            }, 
-            options = { upsert: true, new: true}
+    static async addToCart({ userId, productId, quantity = 1 }) {
+        const id = toObjectId(productId, 'productId')
+        const amount = toQuantity(quantity)
+        const [found] = await findProductsOnSale([id])
+        if (!found) throw new NotFoundError('Product not found')
 
-        return cart.findOneAndUpdate(query, updateOrInsert, options)
+        return await addQuantity({ userId, productId: id, shopId: found.product_shop, quantity: amount })
     }
 
-    static async updateUserCartQuantity({ userId, product}) {
-        const {productId, quantity} = product
-        const 
-            query = {
-                cart_userID: userId,
-                'cart_product.productId': productId,
-                cart_state: 'active'
-            },
-            updateSet = {
-                $inc: {
-                    'cart_product.$.quantity': quantity
-                }
-            }, 
-            options = { upsert: true, new: true}
-
-        return cart.findOneAndUpdate(query, updateSet, options)
+    /** Sets the quantity of a product that is in the cart. 0 removes it. */
+    static async updateQuantity({ userId, productId, quantity }) {
+        const id = toObjectId(productId, 'productId')
+        const amount = toQuantity(quantity, 'quantity', 0)
+        const updated = amount
+            ? await setQuantity({ userId, productId: id, quantity: amount })
+            : await removeProduct({ userId, productId: id })
+        if (!updated) throw new NotFoundError('This product is not in the cart')
+        return updated
     }
 
-    static async addToCart({ userId, product = {}}) {
-        // check cart co ton tai hay ko
-        const userCart = await cart.findOne({ cart_userID: userId})
-        if (!userCart) {
-            return await CartService.createUserCart({userId, product})
-        }
-        // Neu co gio hang roi nhung chua co san pham
-        if (!userCart.cart_count_product.length) {
-            userCart.cart_count_product = [product]
-            return await userCart.save()
-        }
-        // Neu gio hang ton tai, co san pham nay roi thi update quantity
-        return await CartService.updateUserCartQuantity({userId, product})
-        // Update Cart
-    }   
-
-    static async addToCartV2({userId, shop_order_ids}) {
-        const {productId, quantity, old_quantity} = shop_order_ids[0]?.item_products[0]
-        // check product
-        const foundProduct = await getProductById(productId)
-        if (!foundProduct) throw new NotFoundError('Product not existed!!')
-        if (foundProduct.product_shop.toString() !== shop_order_ids[0]?.shopID) {
-            throw new NotFoundError('Product not belong to shop')
-        }
-        if (quantity === 0) {
-            // deleted
-        }
-
-        return await CartService.updateUserCartQuantity({
-            userId,
-            product: {
-                productId,
-                quantity: quantity - old_quantity
-            }
-        })
+    static async deleteFromCart({ userId, productId }) {
+        return await CartService.updateQuantity({ userId, productId, quantity: 0 })
     }
 
-    static async deleteUserCart({userId, productId}) {
-        const query = { cart_userID: userId, cart_state: 'active'},
-        updateSet = {
-            $pull: {
-                cart_products: {
-                    productId
-                }
-            }
-        }
-
-        return await cart.updateOne(query, updateSet)
-
-    }
-
-    static async getListUserCart({userId}) {
-        return await cart.findOne({
-            cart_userID: +userId
-        }).lean()
+    static async getCart({ userId }) {
+        return await findActiveCart({ userId }) ?? { cart_userID: userId, cart_products: [] }
     }
 }
 

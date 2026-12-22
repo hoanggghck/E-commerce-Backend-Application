@@ -1,6 +1,6 @@
 'use strict'
 
-const productFactory = require("../services/product.service.xxx");
+const productFactory = require("../services/product.service");
 
 const {Created, Success} = require("../core/success.response")
 
@@ -18,9 +18,10 @@ class ProductController {
     updateProduct = async (req, res, next) => {
         new Success({
             message: 'update Product Success',
-            metadata: await productFactory.updateProduct(req.body.product_type, req.params.productId, {
-                ...req.body,
-                product_shop: req.user.userID
+            metadata: await productFactory.updateProduct({
+                product_shop: req.user.userID,
+                product_id: req.params.productId,
+                payload: req.body
             })
         }).send(res)
     }
@@ -49,6 +50,7 @@ class ProductController {
         new Success({
             message: 'get Draft list Success',
             metadata: await productFactory.findAllDraftForShop({
+                ...req.query,
                 product_shop: req.user.userID
             })
         }).send(res)
@@ -56,8 +58,9 @@ class ProductController {
 
     getAllPublishForShop = async (req, res, next) => {
         new Success({
-            message: 'get Publish list success Success',
+            message: 'get Publish list Success',
             metadata: await productFactory.findAllPublishForShop({
+                ...req.query,
                 product_shop: req.user.userID
             })
         }).send(res)
@@ -73,7 +76,7 @@ class ProductController {
     findAllProduct = async (req, res, next) => {
         new Success({
             message: 'get Success',
-            metadata: await productFactory.findAllProduct(req.params)
+            metadata: await productFactory.findAllProduct(req.query)
         }).send(res)
     }
 

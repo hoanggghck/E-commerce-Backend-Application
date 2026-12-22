@@ -1,31 +1,24 @@
 'use strict'
 
-const keyTokenModel = require("../models/keyToken.model")
-const { Types } = require('mongoose')
+const keyTokenModel = require('../models/keyToken.model')
 
 class KeyTokenService {
+    /** A new login replaces the old keys, which signs out every earlier session. */
     static createKeyToken = async ({ userID, publicKey, privateKey, refreshToken }) => {
-        try {
-            // lvl0
-            // const token = await keyTokenModel.create({
-            //     user:  userID,
-            //     publicKey: publicKey,
-            //     privateKey: privateKey
-            // })
+        return await keyTokenModel.findOneAndUpdate(
+            { user: userID },
+            { publicKey, privateKey, refreshTokensUsed: [], refreshToken },
+            { upsert: true, returnDocument: 'after', runValidators: true }
+        )
+    }
 
-            // return token ? publickeyString : null
-
-            // lvl xx
-            const
-                filter = { user: userID },
-                update = { publicKey, privateKey, refreshTokensUsed: [], refreshToken },
-                options = { upsert: true, new: true }
-            const tokens = await keyTokenModel.findOneAndUpdate(filter, update, options)
-
-            return tokens ? tokens.publicKey : null
-        } catch (error) {
-            return error
-        }
+    /** Swaps the refresh token. Returns null when another request already used it. */
+    static rotateRefreshToken = async ({ id, oldToken, newToken }) => {
+        return await keyTokenModel.findOneAndUpdate(
+            { _id: id, refreshToken: oldToken },
+            { $set: { refreshToken: newToken }, $addToSet: { refreshTokensUsed: oldToken } },
+            { returnDocument: 'after' }
+        )
     }
 
     static findUserID = async (userID) => {
@@ -33,23 +26,7 @@ class KeyTokenService {
     }
 
     static removeKeyByID = async (id) => {
-        const result = await keyTokenModel.deleteOne({
-            _id: id
-        }).lean()
-        return result;
-    }
-
-    static findByRefreshTokenUsed = async (refreshToken) => {
-        return await keyTokenModel.findOne({ refreshTokensUsed: refreshToken }).lean()
-    }
-
-    static findByRefreshToken = async (refreshToken) => {
-        return await keyTokenModel.findOne({ refreshToken })
-    }
-
-    static deleteKeyByUserID = async (userID) => {
-        const id = new Types.ObjectId(userID)
-        return await keyTokenModel.deleteOne({ user: id })
+        return await keyTokenModel.deleteOne({ _id: id })
     }
 }
 

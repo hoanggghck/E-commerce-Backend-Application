@@ -19,11 +19,13 @@ const productSchema = new Schema({
     product_description: String,
     product_price: {
         type: Number,
-        required: true
+        required: true,
+        min: 0
     },
     product_quantity: {
         type: Number,
-        required: true
+        required: true,
+        min: 0
     },
     product_type: {
         type: String,
@@ -59,12 +61,11 @@ const productSchema = new Schema({
 // Middleware
 // create index for search
 productSchema.index({product_name: 'text', product_description: 'text'})
-productSchema.pre('save', async function( next ) {
+productSchema.pre('save', function () {
     this.product_slug = slugify(this.product_name, {lower: true})
-    next();
 })
 const clothingSchema = new Schema({
-    brand: {type: String, require: true},
+    brand: {type: String, required: true},
     size: String,
     meterial: String,
     product_shop: {type: Schema.Types.ObjectId, ref: "Shop"}
@@ -74,7 +75,7 @@ const clothingSchema = new Schema({
 })
 
 const electronicSchema = new Schema({
-    manufacturer: {type: String, require: true},
+    manufacturer: {type: String, required: true},
     model: String,
     color: String,
     product_shop: {type: Schema.Types.ObjectId, ref: "Shop"}
@@ -84,7 +85,7 @@ const electronicSchema = new Schema({
 })
 
 const furnitureSchema = new Schema({
-    manufacturer: {type: String, require: true},
+    manufacturer: {type: String, required: true},
     brand: String,
     meterial: String,
     size: String,

@@ -18,7 +18,7 @@ class DiscountController {
         new Success({
             message: 'Get Success',
             metadata: await DiscountService.getAllDiscountCodeByShop({
-                ...req.body,
+                ...req.query,
                 shopId: req.user.userID
             })
         }).send(res)
@@ -29,7 +29,7 @@ class DiscountController {
             message: 'Get Success',
             metadata: await DiscountService.getDiscountAmount({
                 ...req.body,
-                shopId: req.user.userID
+                userId: req.user.userID
             })
         }).send(res)
     }
@@ -45,18 +45,8 @@ class DiscountController {
 
     deleteDiscount = async (req, res, next) => {
         new Success({
-            message: 'Get Success',
+            message: 'Delete Success',
             metadata: await DiscountService.deleteDiscount({
-                ...req.body,
-                shopId: req.user.userID
-            })
-        }).send(res)
-    }
-
-    cancelDiscountCode = async (req, res, next) => {
-        new Success({
-            message: 'Get Success',
-            metadata: await DiscountService.cancelDiscountCode({
                 ...req.body,
                 shopId: req.user.userID
             })

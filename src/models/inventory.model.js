@@ -8,7 +8,9 @@ const COLLECTION_NAME= 'Inventories'
 const inventorySchema = new Schema({
     inven_productId: {
         type: Schema.Types.ObjectId,
-        ref: "Product"
+        ref: "Product",
+        required: true,
+        unique: true
     },
     inven_location: {
         type: String,
@@ -16,7 +18,8 @@ const inventorySchema = new Schema({
     },
     inven_stock: {
         type: Number,
-        required: true
+        required: true,
+        min: 0
     },
     inven_shopId: {
         type: Schema.Types.ObjectId,

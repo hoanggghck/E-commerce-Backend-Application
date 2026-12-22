@@ -1,6 +1,6 @@
 const ampqlib = require('amqplib');
 
-const connectStr = `amqp://guest:12345@localhost`
+const connectStr = process.env.RABBITMQ_URL || 'amqp://localhost'
 
 const sendEmail = async () => {
     try {

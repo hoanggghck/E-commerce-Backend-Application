@@ -1,13 +1,26 @@
-const app = require("./src/app");
+require('dotenv').config()
+const app = require('./src/app')
+const { connectMongo, disconnectMongo } = require('./src/dbs/init.mongodb')
+
 const PORT = process.env.PORT || 3055
 
-const server = app.listen(PORT, () => {
-    console.log(`App is ready in port ${PORT}`)
-})
-
-process.on('SIGINT', () => {
-    server.close(() => {
-        console.log('server die')
-        process.exit(0)
+const start = async () => {
+    await connectMongo()
+    const server = app.listen(PORT, () => {
+        console.log(`App is ready in port ${PORT}`)
     })
+
+    const stop = () => {
+        server.close(async () => {
+            await disconnectMongo()
+            process.exit(0)
+        })
+    }
+    process.on('SIGINT', stop)
+    process.on('SIGTERM', stop)
+}
+
+start().catch(error => {
+    console.error(error.message)
+    process.exit(1)
 })

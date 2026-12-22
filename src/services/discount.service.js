@@ -1,238 +1,143 @@
 'use strict'
 
-const { model } = require("mongoose")
-const { BadRequestError, NotFoundError } = require("../core/error.response")
-const { discount, ENUM_DISCOUNT_APPLIES_TO, ENUM_DISCOUNT_TYPE } = require("../models/discount.model")
-const { getAllDiscountUnSelectCodeByShop, checkDiscountExist } = require("../models/repositories/discount.repo")
-const { findAllProduct } = require("../models/repositories/product.repo")
-const { convertToObjectId } = require("../utils")
+const { BadRequestError, ConflictRequestError, NotFoundError } = require('../core/error.response')
+const { ENUM_DISCOUNT_APPLIES_TO, ENUM_DISCOUNT_TYPE } = require('../models/discount.model')
+const {
+    createDiscount,
+    findDiscount,
+    findActiveDiscounts,
+    markDiscountUsed,
+    removeDiscount
+} = require('../models/repositories/discount.repo')
+const { findAllProduct, findProductsOnSale } = require('../models/repositories/product.repo')
+const { roundMoney } = require('../utils')
+const { toObjectId, toPaging, toQuantity, toText } = require('../utils/validate')
 
 /*
     Discount services
-    1- Generate Discount Code
-    2- Get Discount Amount
-    3- Get All Discount Code
-    4- Verify discount code
-    5- Delete discount code
-    6- Cancel discount code
+    1- Create a discount code
+    2- Get the amount a code takes off
+    3- List the codes of a shop
+    4- List the products a code works for
+    5- Delete a discount code
 */
 
+const sumOf = (products) => products.reduce((total, { price, quantity }) => total + price * quantity, 0)
+
 class DiscountService {
-    // Create
     static async createDiscountCode(payload) {
         const {
-            name,
-            description,
-            type,
-            code,
-            value,
-            startDate,
-            endDate,
-            maxUse,
-            useCount,
-            users_used = [],
-            maxUserPerUse,
-            minOrderValue,
-            shopId,
-            isActive,
-            productIds = [],
-            applieTo,
+            name, description, type = ENUM_DISCOUNT_TYPE.fixed_amount, code, value, startDate, endDate, maxUse,
+            maxUserPerUse, minOrderValue = 0, shopId, isActive = true, productIds = [], applieTo = ENUM_DISCOUNT_APPLIES_TO.all,
         } = payload
 
-        // if (new Date() < new Date(startDate) || new Date() > new Date(endDate)) {
-        //     throw new BadRequestError('Invalid time discount')
-        // }
+        if (!(new Date(startDate) < new Date(endDate))) throw new BadRequestError('Start date must be before End date')
+        if (type === ENUM_DISCOUNT_TYPE.percentage && value > 100) throw new BadRequestError('A percentage cannot be over 100')
 
-        if (new Date(startDate) >= new Date(endDate)) {
-            throw new BadRequestError('Start date must be before End date')
-        }
-        // Create index for discount code
-        const foundDiscount = await checkDiscountExist(discount, {
-            discount_code: code,
-            discount_shopId: convertToObjectId(shopId)
-        })
+        const discount_code = toText(code, 'code').toUpperCase()
+        if (await findDiscount({ code: discount_code, shopId })) throw new ConflictRequestError('This code already exists')
 
-        if (foundDiscount && foundDiscount.discount_is_active) {
-            throw new BadRequestError('Discount existed!!')
-        }
-
-        return await discount.create({
+        return await createDiscount({
             discount_name: name,
             discount_description: description,
             discount_type: type,
             discount_value: value,
-            discount_code: code,
+            discount_code,
             discount_start_date: startDate,
             discount_end_date: endDate,
             discount_max_use: maxUse,
-            discount_use_count: useCount,
-            discount_users_used: users_used,
             discount_max_user_per_use: maxUserPerUse,
             discount_min_order_value: minOrderValue,
             discount_shopid: shopId,
             discount_is_active: isActive,
             discount_applies_to: applieTo,
-            discount_product_ids: productIds,
+            discount_product_ids: productIds.map(id => toObjectId(id, 'productIds')),
         })
-
-    }
-    // Update
-    static async updateDiscount(payload) {
-
-    }
-    // Get all discount available with products
-    static async getAllDiscountAvailableWithProduct(payload) {
-        const {
-            code, shopId, userId, limit, page
-        } = payload
-        const foundDiscount = await checkDiscountExist(discount, {
-            discount_code: code,
-            discount_shopid: convertToObjectId(shopId)
-        })
-
-        if (!foundDiscount || foundDiscount.discount_is_active) {
-            throw new NotFoundError('Discount not available!!')
-        }
-
-        const { discount_applies_to, discount_product_ids } = foundDiscount
-        let products
-        if (discount_applies_to == ENUM_DISCOUNT_APPLIES_TO.all) {
-            // Get All product
-            products = await findAllProduct({
-                filter: {
-                    product_shop: convertToObjectId(shopId),
-                    isPublish: true
-                },
-                limit: +limit,
-                page: +page,
-                sort: 'ctime',
-                select: ['product_name']
-            })
-
-        }
-
-        if (discount_applies_to == ENUM_DISCOUNT_APPLIES_TO.specific) {
-            // get product ids
-            products = await findAllProduct({
-                filter: {
-                    _id: {$in: discount_product_ids},
-                    isPublish: true
-                },
-                limit: +limit,
-                page: +page,
-                sort: 'ctime',
-                select: ['product_name']
-            })
-        }
-
-        return products
     }
 
-    static async getAllDiscountCodeByShop({
-        limit,
-        page,
-        shopId
-    }) {
-        const discounts = await getAllDiscountUnSelectCodeByShop({
-            limit: +limit,
-            page: +page,
+    static async getAllDiscountAvailableWithProduct({ code, shopId, ...paging }) {
+        const shop = toObjectId(shopId, 'shopId')
+        const found = await findDiscount({ code: toText(code, 'code').toUpperCase(), shopId: shop })
+        if (!found?.discount_is_active) throw new NotFoundError('Discount not available')
+
+        const isSpecific = found.discount_applies_to === ENUM_DISCOUNT_APPLIES_TO.specific
+        return await findAllProduct({
+            ...toPaging(paging),
             filter: {
-                discount_shopid: convertToObjectId(shopId),
-                discount_is_active: true
+                product_shop: shop,
+                isPublish: true,
+                ...(isSpecific && { _id: { $in: found.discount_product_ids } })
             },
-            unSelect: ['__v', 'discount_shopid'],
-            model: discount
+            sort: 'ctime',
+            select: ['product_name', 'product_price']
         })
-
-        return discounts
     }
 
-    static async getDiscountAmount({
-        codeId,
-        userId,
-        shopId,
-        products
-    }) {
-        const foundDiscount = await checkDiscountExist({
-            model: discount,
-            filter: {
-                discount_code: codeId,
-                discount_shopId: convertToObjectId(shopId)
-            }
+    static async getAllDiscountCodeByShop({ shopId, ...paging }) {
+        return await findActiveDiscounts({ shopId, ...toPaging(paging) })
+    }
+
+    /** Preview for a list of products. Prices come from the database, never from the client. */
+    static async getDiscountAmount({ codeId, userId, shopId, products }) {
+        if (!Array.isArray(products) || !products.length) throw new BadRequestError('products is required')
+        const wanted = new Map(products.map(p => [toObjectId(p?.productId, 'productId').toString(), toQuantity(p?.quantity)]))
+        const onSale = await findProductsOnSale([...wanted.keys()])
+        const priced = onSale
+            .filter(p => p.product_shop.toString() === shopId)
+            .map(p => ({ productId: p._id, price: p.product_price, quantity: wanted.get(p._id.toString()) }))
+        if (priced.length !== wanted.size) throw new BadRequestError('Some products are not sold by this shop')
+
+        const { discountId, ...amount } = await DiscountService.applyDiscount({ codeId, userId, shopId, products: priced })
+        return amount
+    }
+
+    /** Checks every rule of a code against priced products and works out the discount. */
+    static async applyDiscount({ codeId, userId, shopId, products, session }) {
+        const found = await findDiscount({
+            code: toText(codeId, 'codeId').toUpperCase(),
+            shopId: toObjectId(shopId, 'shopId'),
+            session
         })
+        if (!found?.discount_is_active) throw new NotFoundError('Discount not available')
 
-        if (!foundDiscount) throw new NotFoundError("Discount not esisted!!")
+        const now = new Date()
+        if (now < found.discount_start_date || now > found.discount_end_date) throw new BadRequestError('Discount expired')
+        if (found.discount_max_use <= 0) throw new BadRequestError('Discount is used up')
 
-        const {
-            discount_is_active,
-            discount_max_use,
-            discount_start_date,
-            discount_end_date,
-            discount_min_order_value,
-            discount_max_user_per_use,
-            discount_users_used,
-            discount_type,
-            discount_value
-        } = foundDiscount
+        const timesUsed = found.discount_users_used.filter(user => user.toString() === userId.toString()).length
+        if (timesUsed >= found.discount_max_user_per_use) throw new BadRequestError('You already used this discount')
 
-        if (!discount_is_active) throw new NotFoundError("Discount expried!!")
-        if (!discount_max_use) throw new NotFoundError("Discount not available!!")
-
-        if(new Date() < new Date(discount_start_date) || new Date() > new Date(discount_end_date)) throw new NotFoundError('Discount expried')
-
-        // check xem co set gia tri toi thieu hay khong
-        let totalOrder = 0
-        if (discount_min_order_value > 0) {
-            //  get total
-            totalOrder = products.reduce((acc , pro) => {
-                return acc + (pro.quantity + product.price)
-            }, 0)
-
-            if (totalOrder < discount_min_order_value) throw new NotFoundError(`Discount expried a minimun order value of ${discount_min_order_value}`)
+        const totalOrder = sumOf(products)
+        if (totalOrder < found.discount_min_order_value) {
+            throw new BadRequestError(`This discount needs an order of at least ${found.discount_min_order_value}`)
         }
 
-        if (discount_max_user_per_use > 0) {
-            const userUseDiscount = discount_users_used.find( user => user.userId == userId )
+        const allowed = new Set(found.discount_product_ids.map(String))
+        const eligible = found.discount_applies_to === ENUM_DISCOUNT_APPLIES_TO.all
+            ? totalOrder
+            : sumOf(products.filter(({ productId }) => allowed.has(productId.toString())))
+        const wanted = found.discount_type === ENUM_DISCOUNT_TYPE.percentage
+            ? eligible * found.discount_value / 100
+            : found.discount_value
+        // Never more than the products cost
+        const discount = roundMoney(Math.min(wanted, eligible))
 
-            if(userUseDiscount) {
-                // xu ly
-            }
-        }
-
-        const amount =  discount_type === ENUM_DISCOUNT_TYPE.fixed_amount ? discount_value : totalOrder * (discount_value / 100)
         return {
-            totalOrder,
-            discount: amount,
-            totalPrice: totalOrder - amount
+            discountId: found._id,
+            totalOrder: roundMoney(totalOrder),
+            discount,
+            totalPrice: roundMoney(totalOrder - discount)
         }
     }
 
-    static async deleteDiscount({shopId, codeId}) {
-        return await discount.findOneAndDelete({
-            discount_code: codeId,
-            discount_shopid: shopId
-        })
+    static async useDiscount({ discountId, userId, session }) {
+        if (!await markDiscountUsed({ discountId, userId, session })) throw new BadRequestError('Discount is used up')
     }
 
-    static async cancelDiscountCode({shopId, codeId, userId}) {
-        const foundDiscount = await checkDiscountExist({
-            model: discount,
-            filter: {
-                discount_code: codeId,
-                discount_shopId: convertToObjectId(shopId)
-            }
-        })
-        if(!foundDiscount) throw new NotFoundError('discount doesnt esixted!!')
-
-        return await foundDiscount.findByIdAndUpdate(foundDiscount._id, {
-            $pull: {
-                discount_users_used: userId
-            },
-            $inc: {
-                discount_max_use: 1,
-                discount_use_count: -1
-            }
-        })
+    static async deleteDiscount({ shopId, codeId }) {
+        const removed = await removeDiscount({ shopId, code: toText(codeId, 'codeId').toUpperCase() })
+        if (!removed) throw new NotFoundError('Discount not found')
+        return removed
     }
 }
 

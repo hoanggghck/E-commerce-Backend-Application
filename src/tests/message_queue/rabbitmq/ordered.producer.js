@@ -2,7 +2,7 @@
 const amqp = require('amqplib')
 
 async function producerOrderedProducer() {
-    const connection = await amqp.connect('amqp://guest:12345@localhost')
+    const connection = await amqp.connect(process.env.RABBITMQ_URL || 'amqp://localhost')
     const channel = await connection.createChannel();
     const queueName = 'ordered-queued-message'
     await channel.assertQueue(queueName, {

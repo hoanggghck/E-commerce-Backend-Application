@@ -1,29 +1,33 @@
-require('dotenv').config()
 const express = require('express')
 const morgan = require('morgan')
 const compression = require('compression')
-const {default: helmet} = require('helmet')
+const { default: helmet } = require('helmet')
+const { NotFoundError } = require('./core/error.response')
+const { toErrorResponse } = require('./helpers/errorHandler')
+
 const app = express()
 
 // init middleware
-app.use(morgan('dev'))
+if (process.env.NODE_ENV !== 'test') app.use(morgan('dev'))
 app.use(helmet())
 app.use(compression())
 app.use(express.json())
 app.use(express.urlencoded({
     extended: true
-}));
-// init DB
-// require('./dbs/init.mongodb.lvl')
-// // init Router
+}))
+
+// init Router
 app.use('/', require('./routes'))
 
+app.use((req, res, next) => next(new NotFoundError(`No route for ${req.method} ${req.path}`)))
+
 app.use((err, req, res, next) => {
-    const statusCode = err.status || 500
-    return res.status(statusCode).json({
+    const { status, message } = toErrorResponse(err)
+    if (status >= 500) console.error(err)
+    return res.status(status).json({
         status: 'error',
-        code: statusCode,
-        message: err.message
+        code: status,
+        message
     })
 })
 

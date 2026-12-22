@@ -1,51 +1,28 @@
 'use strict'
 
-const {findByID} = require('../services/apiKey.service')
+const asyncHandle = require('../helpers/asyncHandler')
+const { ForbiddenError } = require('../core/error.response')
+const { findByID } = require('../services/apiKey.service')
 
 const HEADER = {
-  API_KEY: 'x-api-key',
-  AUTHORIZATION: 'authorization'
+    API_KEY: 'x-api-key'
 }
 
-const apiKey = async (req, res, next) => {
-  try {
+const apiKey = asyncHandle(async (req, res, next) => {
     const key = req.headers[HEADER.API_KEY]?.toString()
-    if (!key) {
-        return res.status(403).json({
-            message: 'Forbidden Error'
-        })
-    }
-    // check objkey
-    const objKey = await findByID(key)
-    if (!objKey) {
-        return res.status(403).json({
-            message: 'Forbidden Error'
-        })
-    }
+    const objKey = key && await findByID(key)
+    if (!objKey) throw new ForbiddenError('Invalid API key')
+
     req.objKey = objKey
     return next()
-  } catch (error) {
-
-  }
-}
+})
 
 const permision = (permision) => {
     return (req, res, next) => {
-        if (!req.objKey.permissions) {
-            return res.status(403).json({
-                message: "permission not found"
-            })
-        }
-        const validPermission = req.objKey.permissions.includes(permision)
-        if(!validPermission) {
-            return res.status(403).json({
-                message: 'permission denied'
-            })
-        }
+        if (!req.objKey.permissions?.includes(permision)) return next(new ForbiddenError('permission denied'))
         return next()
     }
 }
-
 
 module.exports = {
     apiKey,

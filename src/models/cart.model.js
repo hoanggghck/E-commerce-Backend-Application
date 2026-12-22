@@ -5,6 +5,12 @@ const { model, Schema } = require("mongoose");
 const DOCUMENT_NAME = 'Cart'
 const COLLECTION_NAME = 'Carts'
 
+const cartProductSchema = new Schema({
+    productId: { type: Schema.Types.ObjectId, ref: 'Product', required: true },
+    shopId: { type: Schema.Types.ObjectId, ref: 'Shop', required: true },
+    quantity: { type: Number, required: true, min: 1 }
+}, { _id: false })
+
 const cartSchema = new Schema({
     cart_state: {
         type: String,
@@ -13,16 +19,12 @@ const cartSchema = new Schema({
         default: 'active'
     },
     cart_products: {
-        type: Array,
-        default: [],
-        required: true
-    },
-    cart_count_product: {
-        type: Number,
-        default: 0,
+        type: [cartProductSchema],
+        default: []
     },
     cart_userID: {
-        type: Number,
+        type: Schema.Types.ObjectId,
+        ref: 'Shop',
         required: true
     }
 }, {
@@ -32,6 +34,8 @@ const cartSchema = new Schema({
         updatedAt: 'modifiedOn'
     }
 })
+// One open cart per account
+cartSchema.index({ cart_userID: 1 }, { unique: true, partialFilterExpression: { cart_state: 'active' } })
 
 module.exports = {
     cart: model(DOCUMENT_NAME, cartSchema),
