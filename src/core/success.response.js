@@ -15,7 +15,7 @@ class SuccessStatusResponse {
         this.metadata = metadata
     }
 
-    send(res, headers = {}) {
+    send(res) {
         return res.status(this.status).json( this )
     }
 }
