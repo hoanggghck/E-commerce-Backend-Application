@@ -24,6 +24,7 @@ The state of the performance work. The `/optimize` skill reads this file, works 
 | D4 | Putting `isPublish` in front of the text index means dropping the old index and building a new one. Search fails while it builds. Accept that window? | Yes, in a quiet hour. | Yes, in a quiet hour, 2026-12-24 |
 | D5 | Which fields does the public product list return? Today it returns whole documents. Fewer fields is a change clients can see. | `product_name`, `product_thumb`, `product_price`, `product_rating`, `product_shop`, `product_slug`. | As recommended, 2026-12-24 |
 | D6 | Store the path of a comment instead of its left and right number (P2-5)? `comment_left` and `comment_right` would no longer be in the answers. | Yes, if no client reads the two numbers, and once products have thousands of comments. Until then the renumbering is short. | |
+| D7 | How does the live process get its settings (a `.env` file, and where, or the memory of PM2), and does it run with `NODE_ENV=production`? P3-1 starts the process anew and P3-5 needs the database address in the deploy. `actions/checkout` removes a `.env` file inside the folder it checks out. | Settings in a file outside the checkout, read by `ecosystem.config.js`. | |
 
 ## P0: baseline
 
@@ -66,12 +67,23 @@ These have no benchmark. The proof is the check named in the item.
 
 | ID | Item | Where | Needs | Status |
 |---|---|---|---|---|
-| P3-1 | One process uses one core. Add a PM2 file with cluster mode, and reload instead of restart so a deploy drops no request. Proof: the PM2 process list on the server, checked by the owner | `ecosystem.config.js`, `.github/workflows/node.js.yml` | | todo |
-| P3-2 | A push to `main` deploys without running a test. Add a test job in front (`npm test` runs lint first, so it gates both), and install with `npm ci --omit=dev` on the server. Proof: a failing test stops the deploy | `.github/workflows/node.js.yml` | | todo |
+| P3-1 | One process uses one core. Add a PM2 file with cluster mode, and reload instead of restart so a deploy drops no request. Proof: the PM2 process list on the server, checked by the owner | `ecosystem.config.js`, `.github/workflows/node.js.yml` | | blocked: D7 |
+| P3-2 | A push to `main` deploys without running a test. Add a test job in front (`npm test` runs lint first, so it gates both), and install with `npm ci --omit=dev` on the server. Proof: a failing test stops the deploy | `.github/workflows/node.js.yml` | | done |
 | P3-3 | `amqplib`, `kafkajs` and `redis` are used only by experiments or dead files; `crypto-js` is used nowhere. Move the first three to dev dependencies, remove the last. Proof: `npm test` passes after `npm ci --omit=dev` | `package.json` | | done |
 | P3-4 | Nginx notes: an upstream with keep-alive, gzip at Nginx, a request limit on login and sign-up. Documentation only; the server is outside the repo | `docs/nginx.command.md` | | done |
-| P3-5 | Indexes are built when the server starts. Move the build to a deploy step and turn `autoIndex` off in production | `src/dbs/init.mongodb.js`, `scripts/` | P1-1, P1-2, P1-3, P1-4 | todo |
+| P3-5 | Indexes are built when the server starts. Move the build to a deploy step and turn `autoIndex` off in production | `src/dbs/init.mongodb.js`, `scripts/` | P1-1, P1-2, P1-3, P1-4 | blocked: D7 |
 | P3-6 | `morgan('dev')` writes coloured lines in production. Write one JSON line per request there | `src/app.js` | | done |
+
+## Deploy order
+
+For the first deploy after 2026-12-24, which brings P1-1 to P3-6 at once. Rehearsed on a database in memory that the code of commit `9890451` had created. The commands are under the item in Results.
+
+1. Before the deploy: find and remove double key stores, and build the unique index (P1-1). Without this the server may not start.
+2. Know what the deploy deletes: every notification older than 90 days (P2-6).
+3. Deploy, then ask `/check` for an answer. The first start takes longer, because it builds the new indexes.
+4. `npm run move-discount-uses` on the server (P2-1). No way back to the older code after this.
+5. Drop the four indexes nobody uses any more (P1-3, P1-4) and remove the old reservations (P2-2).
+6. P1-7 on its own, in a quiet hour: swap the text index first, then merge.
 
 ## P4: only when a number asks for it
 
@@ -87,6 +99,14 @@ Do not start these because they are next. Start one when a result above shows th
 ## Results
 
 Newest first. One entry per finished item, written by `/optimize`.
+
+### P3-2 · done · 2026-12-24
+Claim: a push to `main` deploys without running a test.
+After: a `test` job runs `npm ci` and `npm test` on a machine of GitHub, for every pull request to `main` and every push to it. The deploy job needs it, so it does not start when a test or lint fails. A pull request is only tested; its code never runs on the live server. The server installs with `npm ci --omit=dev`, tried in P3-3.
+Checked: the `test` job ran on the pull request of this change. That a failing test stops a deploy follows from `needs: test` and was not tried, because it takes a broken push to `main`.
+The first run failed: Node.js 20, which production uses, does not read the pattern `test/*.test.js` in quotes. Without the quotes the shell of Linux fills it in, and newer versions of Node.js do it themselves on Windows.
+Changed: .github/workflows/node.js.yml, package.json, CLAUDE.md
+Deploy notes: a deploy takes longer by the time of the tests.
 
 ### P3-6 · done · 2026-12-24
 Claim: `morgan('dev')` writes coloured lines in production.

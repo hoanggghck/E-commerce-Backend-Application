@@ -6,10 +6,32 @@ name: Node.js CI
 on:
   push:
     branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+permissions:
+  contents: read
 
 jobs:
+  # Lint and all tests, on a machine of GitHub. The deploy below waits for it.
+  test:
+
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 20.x
+        cache: 'npm'
+    - run: npm ci
+    - run: npm test
+
   build:
 
+    needs: test
+    # A pull request is only tested. Its code must never run on the live server.
+    if: github.event_name == 'push'
     runs-on: self-hosted
 
     strategy:
@@ -24,5 +46,5 @@ jobs:
       with:
         node-version: ${{ matrix.node-version }}
         cache: 'npm'
-    - run: npm ci
+    - run: npm ci --omit=dev
     - run: pm2 restart shopgoldz
