@@ -47,7 +47,7 @@ Every route starts with `/v1/api` and needs the `x-api-key` header. Private rout
 | `POST /shop/signup`, `/shop/login` | | Returns the shop and its tokens |
 | `POST /shop/logout` | yes | |
 | `POST /shop/handlerefreshtoken` | | New tokens. Send `x-client-id` and `refreshtoken` |
-| `GET /product/get`, `/product/get/:id`, `/product/search/:keySearch` | | Published products only |
+| `GET /product/get`, `/product/get/:id`, `/product/search/:keySearch` | | Published products only. The list and the search answer with `_id`, `product_name`, `product_thumb`, `product_price`, `product_rating`, `product_shop` and `product_slug`, the detail with the whole product |
 | `POST /product/create`, `PATCH /product/update/:id` | yes | |
 | `POST /product/publish/:id`, `/product/unpublish/:id` | yes | |
 | `GET /product/draft/all`, `/product/publish/all` | yes | Products of the shop |

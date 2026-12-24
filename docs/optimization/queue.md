@@ -18,11 +18,11 @@ The state of the performance work. The `/optimize` skill reads this file, works 
 
 | ID | Question | Recommendation | Answer |
 |---|---|---|---|
-| D1 | Stock lives in both `Inventory.inven_stock` and `Product.product_quantity`, and checkout writes both inside the transaction. Keep both, or make Inventory the only one checkout writes? | Keep the field on Product, update it after the commit. The product API then shows stock a moment late, and `test/checkout.test.js` line 76 has to change. | |
+| D1 | Stock lives in both `Inventory.inven_stock` and `Product.product_quantity`, and checkout writes both inside the transaction. Keep both, or make Inventory the only one checkout writes? | Keep the field on Product, update it after the commit. The product API then shows stock a moment late, and `test/checkout.test.js` line 76 has to change. | As recommended, 2026-12-24 |
 | D2 | Cache the key store of a session in the process? Log-out would then take effect only when the cache entry expires. | Not yet. Do P1-1 first and measure. | |
-| D3 | How long are notifications kept? Today they are kept forever. | 90 days. | |
-| D4 | Putting `isPublish` in front of the text index means dropping the old index and building a new one. Search fails while it builds. Accept that window? | Yes, in a quiet hour. | |
-| D5 | Which fields does the public product list return? Today it returns whole documents. Fewer fields is a change clients can see. | `product_name`, `product_thumb`, `product_price`, `product_rating`, `product_shop`, `product_slug`. | |
+| D3 | How long are notifications kept? Today they are kept forever. | 90 days. | 90 days, 2026-12-24 |
+| D4 | Putting `isPublish` in front of the text index means dropping the old index and building a new one. Search fails while it builds. Accept that window? | Yes, in a quiet hour. | Yes, in a quiet hour, 2026-12-24 |
+| D5 | Which fields does the public product list return? Today it returns whole documents. Fewer fields is a change clients can see. | `product_name`, `product_thumb`, `product_price`, `product_rating`, `product_shop`, `product_slug`. | As recommended, 2026-12-24 |
 
 ## P0: baseline
 
@@ -43,7 +43,7 @@ Everything in `bench/` runs on `mongodb-memory-server`, never on the database in
 | P1-3 | Product lists. Add `{ product_shop: 1, isPublish: 1, updatedAt: -1 }` and `{ isPublish: 1, _id: -1 }`, remove the two single boolean indexes. The draft list filters on `isDraft`; `isDraft` is always the opposite of `isPublish` (both are set together in `setPublished`), so let explain decide between filtering on `isPublish: false` and a second index. Deploy note: drop the old indexes | `src/models/product.model.js`, `src/models/repositories/product.repo.js` | P0-2 | done |
 | P1-4 | Order history and notifications sort by `_id` behind an index on the account only. Replace with `{ order_userId: 1, _id: -1 }` and `{ noti_receiveId: 1, _id: -1 }` | `src/models/order.model.js`, `src/models/notification.model.js` | P0-2 | done |
 | P1-5 | The API key is read from MongoDB on every request. Keep it in the process for 60 seconds. A revoked key then works for up to 60 seconds more | `src/auth/checkAuth.js`, `src/services/apiKey.service.js` | P0-3 | done |
-| P1-6 | The public product list and search return whole documents. Select the fields of D5 | `src/models/repositories/product.repo.js`, `README.md` | P0-3 | blocked: D5 |
+| P1-6 | The public product list and search return whole documents. Select the fields of D5 | `src/models/repositories/product.repo.js`, `README.md` | P0-3 | done |
 | P1-7 | Search filters `isPublish` after the text match. Rebuild the text index as `{ isPublish: 1, product_name: 'text', product_description: 'text' }` | `src/models/product.model.js` | P0-2 | blocked: D4 |
 | P1-8 | The products a discount code works for are one shop's published products, sorted by `_id`. That walks the `_id` index: 11,000 examined for 50 returned (P0-2). No index of P1-3 serves both this filter and this sort. Explain it again after P1-3; if it still reads much more than it returns, add `{ product_shop: 1, isPublish: 1, _id: -1 }` | `src/models/product.model.js`, `src/services/discount.service.js` | P1-3 | done |
 
@@ -85,6 +85,20 @@ Do not start these because they are next. Start one when a result above shows th
 ## Results
 
 Newest first. One entry per finished item, written by `/optimize`.
+
+### P1-6 · done · 2026-12-24
+Claim: the public product list and the search return whole documents.
+Measured next to the old code, in turns, 7 rounds of 1.5 s, no errors:
+
+| Flow | Requests per second, before / after | p50 ms | p97.5 ms | After / before, per round |
+|---|---|---|---|---|
+| `list` | 533 / 934 | 33.6 / 18.6 | 67.6 / 37.0 | 1.13 to 2.27, middle 1.85 |
+| `search` | 284 / 335 | 65.4 / 51.6 | 109.8 / 116.6 | 0.98 to 1.72, middle 1.18 |
+
+The search gains less, because most of its time goes into scoring the matches (P1-7).
+**A client sees fewer fields** (D5): `_id`, `product_name`, `product_thumb`, `product_price`, `product_rating`, `product_shop`, `product_slug`. Gone from both lists: the description, the quantity, the type, the attributes, the variations and the times. Gone from the search: `score`. The product detail and the lists of a shop are as before.
+Changed: src/models/repositories/product.repo.js, README.md, test/shop.test.js (one test added, none edited)
+Deploy notes: a client that reads one of the removed fields from a list has to read them from `GET /product/get/:id` first.
 
 ### P1-5 · done · 2026-12-24
 Claim: the API key is read from MongoDB on every request.
