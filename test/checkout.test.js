@@ -11,6 +11,11 @@ const DiscountService = require('../src/services/discount.service')
 
 const add = (shop, productId, quantity = 1) => call('post', '/cart', { shop, body: { productId, quantity } })
 const order = (shop, discounts) => call('post', '/checkout/order', { shop, body: { address: '1 Main Street', discounts } })
+/** For what happens after the answer was sent */
+const eventually = async (read, expected) => {
+    for (let i = 0; i < 100 && await read() !== expected; i++) await new Promise(resolve => setTimeout(resolve, 20))
+    assert.equal(await read(), expected)
+}
 const stockOf = async (id) => (await inventory.findOne({ inven_productId: id })).inven_stock
 
 describe('cart and checkout', () => {
@@ -75,7 +80,8 @@ describe('cart and checkout', () => {
         assert.equal(status, 201)
         assert.equal(body.metadata.order_checkout.totalCheckout, 360)
         assert.equal(await stockOf(item._id), 6)
-        assert.equal((await product.findById(item._id)).product_quantity, 6)
+        // The product shows its stock a moment late. The inventory above decides what can be sold.
+        await eventually(async () => (await product.findById(item._id)).product_quantity, 6)
         assert.equal((await discount.findOne({ discount_shopid: shop.id })).discount_use_count, 1)
         assert.deepEqual((await call('get', '/cart/get-list', { shop: buyer })).body.metadata.cart_products, [])
 
@@ -140,6 +146,7 @@ describe('cart and checkout', () => {
         assert.equal(status, 400)
         assert.match(body.message, /Not enough stock/)
         assert.equal(await stockOf(plenty._id), 10)
+        assert.equal((await product.findById(plenty._id)).product_quantity, 10)
         assert.equal((await discount.findOne({ discount_shopid: shop.id })).discount_use_count, 0)
         assert.equal((await call('get', '/cart/get-list', { shop: buyer })).body.metadata.cart_products.length, 2)
     })

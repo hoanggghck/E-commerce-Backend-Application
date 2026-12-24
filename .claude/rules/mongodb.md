@@ -38,7 +38,7 @@ paths:
 - **Check and change in one update.** `reserveStock`, `markDiscountUsed`, `completeCart` and `rotateRefreshToken` all put the condition in the filter and read `modifiedCount` or the returned document. Never read, decide in JavaScript, then write: two requests will both pass the check.
 - **An upsert has a unique index behind it.** Two upserts at the same moment both try to insert; the index lets one through and the other gets error 11000. Try again, as `addQuantity` does.
 - **A change across documents runs in `withTransaction`.** Pass `session` to every query inside. Run them one after another, because one session cannot run queries in parallel. MongoDB may run the callback again after a conflict, so nothing with an outside effect belongs in it: notifications go after the commit.
-- **Two transactions that write the same document conflict, and one of them starts over.** Before writing to a document inside a transaction, ask who else writes it. A product that sells is written by every checkout.
+- **Two transactions that write the same document conflict, and one of them starts over.** Before writing to a document inside a transaction, ask who else writes it. The inventory of a product that sells is written by every checkout.
 - **No array that grows with use.** One entry per order, per login or per use of a code belongs in its own collection with an index, not in an array on the parent. A document is read and rewritten whole, and stops at 16 MB.
 
 ## Schema changes
