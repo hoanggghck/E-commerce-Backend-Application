@@ -20,13 +20,10 @@ const setStock = async ({ productId, stock, session }) => {
  * Takes stock for an order. The check and the change are one update,
  * so two buyers can never get the same last item.
  */
-const reserveStock = async ({ productId, quantity, orderId, session }) => {
+const reserveStock = async ({ productId, quantity, session }) => {
     const { modifiedCount } = await inventory.updateOne(
         { inven_productId: productId, inven_stock: { $gte: quantity } },
-        {
-            $inc: { inven_stock: -quantity },
-            $push: { inven_reservations: { orderId, quantity, createdOn: new Date() } }
-        },
+        { $inc: { inven_stock: -quantity } },
         { session }
     )
     if (!modifiedCount) return false

@@ -202,7 +202,6 @@ const seedProducts = async (shops) => {
                 inven_location: 'unKnown',
                 inven_stock: STOCK,
                 inven_shopId: shop._id,
-                inven_reservations: [],
                 ...stamps(createdAt)
             })
 
