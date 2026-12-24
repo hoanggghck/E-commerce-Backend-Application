@@ -67,6 +67,17 @@ describe('products', () => {
         assert.equal((await call('post', `/product/unpublish/${_id}`, { shop: other })).status, 404)
     })
 
+    it('shows only the fields of a card in the public list and the search', async () => {
+        const shop = await signUp()
+        await addProduct(shop, { product_name: 'Periscope' })
+        const fields = ['_id', 'product_name', 'product_price', 'product_rating', 'product_shop', 'product_slug', 'product_thumb']
+        for (const path of ['/product/get', '/product/search/periscope']) {
+            const [first] = (await call('get', path)).body.metadata
+            assert.equal(first.product_name, 'Periscope')
+            assert.deepEqual(Object.keys(first).sort(), fields)
+        }
+    })
+
     it('checks ids and pages', async () => {
         assert.equal((await call('get', '/product/get/123')).status, 400)
         assert.equal((await call('get', '/product/get?limit=0')).status, 400)
