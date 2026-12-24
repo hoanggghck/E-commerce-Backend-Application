@@ -23,7 +23,7 @@ const shopOrderSchema = new Schema({
 }, { _id: false })
 
 const orderSchema = new Schema({
-    order_userId: { type: Schema.Types.ObjectId, ref: 'Shop', required: true, index: true },
+    order_userId: { type: Schema.Types.ObjectId, ref: 'Shop', required: true },
     order_checkout: {
         totalPrice: { type: Number, required: true },
         feeShip: { type: Number, required: true },
@@ -41,6 +41,8 @@ const orderSchema = new Schema({
     timestamps: true,
     collection: COLLECTION_NAME
 })
+// The orders of an account, newest first
+orderSchema.index({ order_userId: 1, _id: -1 })
 
 module.exports = {
     order: model(DOCUMENT_NAME, orderSchema)
