@@ -23,6 +23,7 @@ The state of the performance work. The `/optimize` skill reads this file, works 
 | D3 | How long are notifications kept? Today they are kept forever. | 90 days. | 90 days, 2026-12-24 |
 | D4 | Putting `isPublish` in front of the text index means dropping the old index and building a new one. Search fails while it builds. Accept that window? | Yes, in a quiet hour. | Yes, in a quiet hour, 2026-12-24 |
 | D5 | Which fields does the public product list return? Today it returns whole documents. Fewer fields is a change clients can see. | `product_name`, `product_thumb`, `product_price`, `product_rating`, `product_shop`, `product_slug`. | As recommended, 2026-12-24 |
+| D6 | Store the path of a comment instead of its left and right number (P2-5)? `comment_left` and `comment_right` would no longer be in the answers. | Yes, if no client reads the two numbers, and once products have thousands of comments. Until then the renumbering is short. | |
 
 ## P0: baseline
 
@@ -53,10 +54,11 @@ Everything in `bench/` runs on `mongodb-memory-server`, never on the database in
 |---|---|---|---|---|
 | P2-1 | `discount_users_used` gets one entry per use; checkout reads the whole array and counts in JavaScript. Move uses to a `DiscountUsage` collection with an index on `{ discountId, userId }`. Needs a migration script for existing codes | `src/models/discount.model.js`, `src/models/repositories/discount.repo.js`, `src/services/discount.service.js` | P0-3 | done |
 | P2-2 | `inven_reservations` gets one entry per order line and nothing reads it. Stop writing it. The order already records what was bought | `src/models/inventory.model.js`, `src/models/repositories/inventory.repo.js` | P0-3 | done |
-| P2-3 | A comment locks its thread by writing to the Product document, which every checkout of that product also writes. The two transactions conflict and one starts over. Lock a document of its own per product thread | `src/services/comment.service.js` | P0-3 | todo |
+| P2-3 | A comment locks its thread by writing to the Product document, which every checkout of that product also writes. The two transactions conflict and one starts over. Lock a document of its own per product thread | `src/services/comment.service.js` | P0-3 | dropped |
 | P2-4 | Checkout sends two writes per order line, one after another. Send the stock updates as one `bulkWrite`, and take the Product write out of the transaction | `src/models/repositories/inventory.repo.js`, `src/services/checkout.service.js` | P0-3 | done |
-| P2-5 | A reply renumbers every later comment of the product. Measure again after P1-2; only if it is still slow, propose another storage model | `src/services/comment.service.js` | P1-2 | todo |
-| P2-6 | Notifications are kept forever. Add a TTL index on `createdAt` | `src/models/notification.model.js` | | blocked: D3 |
+| P2-5 | A reply renumbers every later comment of the product. Measure again after P1-2; only if it is still slow, propose another storage model | `src/services/comment.service.js` | P1-2 | done |
+| P2-6 | Notifications are kept forever. Add a TTL index on `createdAt` | `src/models/notification.model.js` | | done |
+| P2-7 | Store `comment_path` instead of `comment_left` and `comment_right`, with a migration script | `src/models/comment.model.js`, `src/services/comment.service.js`, `scripts/`, `bench/seed.js` | P2-5 | blocked: D6 |
 
 ## P3: runtime and deploy
 
@@ -85,6 +87,26 @@ Do not start these because they are next. Start one when a result above shows th
 ## Results
 
 Newest first. One entry per finished item, written by `/optimize`.
+
+### P2-6 · done · 2026-12-24
+Claim: notifications are kept forever.
+After: a TTL index on `createdAt`. MongoDB removes a notification when it is 90 days old (D3).
+Checked on a database in memory with notifications of 1, 89, 91 and 400 days: the first two were left. There is no benchmark. The gain is that the collection stops growing; the cost is one more index for every new notification, which was not measured.
+Changed: src/models/notification.model.js, bench/seed.js (its dates are fixed, so the removal is off there), README.md
+Deploy notes: **the first start after the deploy deletes every notification older than 90 days, for good.** MongoDB begins within a minute after the index is built.
+
+### P2-5 · done · 2026-12-24
+Claim: a reply renumbers every later comment of the product.
+Measured after P1-2, on 10,000 comments of one product: a reply to the first thread takes 466 ms (429 to 612), a delete there 432 ms. A reply to the last thread takes 6 ms. The time grows with the comments behind the reply, and other comments on the product wait for that long.
+Still slow, so this is the proposal: store the path of a comment instead of the two numbers. `comment_path` holds the ids from the top comment down to the comment itself, as one text. A reply is then one insert. All replies below a comment are one range of the index `{ comment_productId: 1, comment_path: 1 }`, in the order of the thread. No lock and no renumbering.
+What it costs: `comment_left` and `comment_right` are in the answers of `POST /comment` and `GET /comment` today and would go, and the stored comments need a migration. That is for the owner to decide: D6, item P2-7.
+Changed: nothing in the code.
+Deploy notes: none.
+
+### P2-3 · dropped · 2026-12-24
+Claim: a comment and a checkout of the same product both write the Product document in a transaction, so one starts over.
+Found: no longer true since P2-4. The transaction of a checkout only reads the product. The quantity is written after the commit, outside a transaction, and nobody waits for it: while a comment holds the product, that write waits and the order was answered already.
+Comments on one product still wait for each other. That is what the lock is for.
 
 ### P2-4 · done · 2026-12-24
 Claim: checkout sends two writes per order line, one after another, inside the transaction.

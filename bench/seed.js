@@ -343,7 +343,9 @@ const startSeededDatabase = async () => {
     if (mongoose.connection.readyState !== 0) {
         throw new Error('bench/seed.js starts its own MongoDB in memory, but something is connected already.')
     }
-    const mongo = await MongoMemoryReplSet.create({ replSet: { count: 1, storageEngine: 'wiredTiger' } })
+    // The dates of the data are fixed, so MongoDB would remove the notifications as too old during a run
+    const args = ['--setParameter', 'ttlMonitorEnabled=false']
+    const mongo = await MongoMemoryReplSet.create({ replSet: { count: 1, storageEngine: 'wiredTiger', args } })
     const stop = async () => {
         await disconnectMongo()
         await mongo.stop()
