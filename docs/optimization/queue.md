@@ -2,7 +2,7 @@
 
 The state of the performance work. The `/optimize` skill reads this file, works on one item, and writes the result back. Edit it by hand whenever you like.
 
-**Source:** reading the code on 2026-12-24 at commit `9890451`. Nothing here has been measured yet, so every item is a claim to confirm. Indexes created by hand in a live database are not visible from the code.
+**Source:** reading the code on 2026-12-24 at commit `9890451`. What has been measured is under Results; everything else is a claim to confirm. Indexes created by hand in a live database are not visible from the code.
 
 **Status values**
 
@@ -31,7 +31,7 @@ Everything in `bench/` runs on `mongodb-memory-server`, never on the database in
 | ID | Item | Where | Needs | Status |
 |---|---|---|---|---|
 | P0-1 | Seed script: 100k products over 200 shops, one product with 10k comments, one discount code with 50k uses, 50k orders and notifications for one account | `bench/seed.js` | | done |
-| P0-2 | Explain script: runs each repository query on seeded data with `explain('executionStats')` and prints stage, keys examined, documents examined, returned | `bench/explain.js` | P0-1 | todo |
+| P0-2 | Explain script: runs each repository query on seeded data with `explain('executionStats')` and prints stage, keys examined, documents examined, returned | `bench/explain.js` | P0-1 | done |
 | P0-3 | Load script for five flows: product list, product detail, search, add to cart, place order. Prints requests per second, p50, p97.5, p99 and errors. Needs `autocannon` as a dev dependency (hard rule 4: ask) | `bench/load.js` | P0-1 | todo |
 
 ## P1: indexes and the path of every request
@@ -45,6 +45,7 @@ Everything in `bench/` runs on `mongodb-memory-server`, never on the database in
 | P1-5 | The API key is read from MongoDB on every request. Keep it in the process for 60 seconds. A revoked key then works for up to 60 seconds more | `src/auth/checkAuth.js`, `src/services/apiKey.service.js` | P0-3 | todo |
 | P1-6 | The public product list and search return whole documents. Select the fields of D5 | `src/models/repositories/product.repo.js`, `README.md` | P0-3 | blocked: D5 |
 | P1-7 | Search filters `isPublish` after the text match. Rebuild the text index as `{ isPublish: 1, product_name: 'text', product_description: 'text' }` | `src/models/product.model.js` | P0-2 | blocked: D4 |
+| P1-8 | The products a discount code works for are one shop's published products, sorted by `_id`. That walks the `_id` index: 11,000 examined for 50 returned (P0-2). No index of P1-3 serves both this filter and this sort. Explain it again after P1-3; if it still reads much more than it returns, add `{ product_shop: 1, isPublish: 1, _id: -1 }` | `src/models/product.model.js`, `src/services/discount.service.js` | P1-3 | todo |
 
 ## P2: documents that grow and writes that collide
 
@@ -84,6 +85,36 @@ Do not start these because they are next. Start one when a result above shows th
 ## Results
 
 Newest first. One entry per finished item, written by `/optimize`.
+
+### P0-2 · done · 2026-12-24
+Claim: nothing shows which plan MongoDB picks for a query, so an index cannot be judged.
+Before: no explain script.
+After: `node bench/explain.js` explains 60 commands in 37 cases on the data of P0-1, and prints for each one the plan, the keys and documents examined, and the documents returned. One run took 22 s, another 65 s while other programs kept the CPU busy.
+The script holds no copy of a query. It calls the functions of the services, listens to the commands the driver sends and explains those, so after a change in `src/` it measures the changed query. What a case writes is undone.
+Checked: `dbHash` of every collection is the same before and after a run, except Carts, which the script fills itself (1,000 carts, none changed by a case). Eight of the results match explains written by hand. Two runs gave the same numbers.
+
+Where the P1 items start from, on MongoDB 8.3.16:
+
+| Item | Query | Plan | Documents examined | Returned |
+|---|---|---|---|---|
+| P1-1 | Key store of an account, on every private request | COLLSCAN | 1,201 | 1 |
+| P1-2 | Top comments of a product | COLLSCAN, sort in memory | 10,000 | 50 |
+| P1-2 | Replies of one comment | COLLSCAN, sort in memory | 10,000 | 4 |
+| P1-2 | A reply to the first comment, two updates | COLLSCAN | 10,000 each | 9,995 and 9,996 matched |
+| P1-3 | Published products of one shop | IXSCAN `isPublish`, sort in memory | 90,000 | 50 |
+| P1-3 | Drafts of one shop | IXSCAN `isDraft`, sort in memory | 10,000 | 50 |
+| P1-3 | Public list, first page | IXSCAN `_id` | 50 | 50 |
+| P1-3 | Public list, page 1000 | IXSCAN `_id` | 55,400 | 50 |
+| P1-4 | Orders of an ordinary buyer, who has 50 | IXSCAN `order_userId`, sort in memory | 50 | 50 |
+| P1-4 | Orders of the heavy buyer, first page | IXSCAN `_id` | 100 | 50 |
+| P1-4 | Orders of the heavy buyer, page 500 | IXSCAN `_id` | 50,000 | 50 |
+| P1-4 | Notifications of the heavy buyer, one type | IXSCAN `_id` | 374 | 50 |
+| P1-7 | Search for a common word, 3,956 matches | Text index, sort in memory | 7,912 | 50 |
+
+The first page of the public list already reads only what it returns, because nine in ten products are published. `{ isPublish: 1, _id: -1 }` of P1-3 has little to win there.
+The seed holds one discount code. On Discounts only the plan says something, not the counts.
+Changed: bench/explain.js
+Deploy notes: none.
 
 ### P0-1 · done · 2026-12-24
 Claim: there is no seeded data to measure on.
