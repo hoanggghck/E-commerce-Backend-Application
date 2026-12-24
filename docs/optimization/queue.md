@@ -32,7 +32,7 @@ Everything in `bench/` runs on `mongodb-memory-server`, never on the database in
 |---|---|---|---|---|
 | P0-1 | Seed script: 100k products over 200 shops, one product with 10k comments, one discount code with 50k uses, 50k orders and notifications for one account | `bench/seed.js` | | done |
 | P0-2 | Explain script: runs each repository query on seeded data with `explain('executionStats')` and prints stage, keys examined, documents examined, returned | `bench/explain.js` | P0-1 | done |
-| P0-3 | Load script for five flows: product list, product detail, search, add to cart, place order. Prints requests per second, p50, p97.5, p99 and errors. Needs `autocannon` as a dev dependency (hard rule 4: ask) | `bench/load.js` | P0-1 | todo |
+| P0-3 | Load script for five flows: product list, product detail, search, add to cart, place order. Prints requests per second, p50, p97.5, p99 and errors. Needs `autocannon` as a dev dependency (hard rule 4: ask) | `bench/load.js` | P0-1 | done |
 
 ## P1: indexes and the path of every request
 
@@ -85,6 +85,29 @@ Do not start these because they are next. Start one when a result above shows th
 ## Results
 
 Newest first. One entry per finished item, written by `/optimize`.
+
+### P0-3 · done · 2026-12-24
+Claim: nothing shows how many requests the API answers, or how long one takes.
+Before: no load script.
+After: `node bench/load.js` seeds the data of P0-1, starts the API in a process of its own and sends five flows over 20 connections. `node bench/load.js order cart` runs only those flows. A full run took 62 s and 69 s, seeding included.
+Each flow runs in 5 rounds of 1.5 s, in turns with the others, and the middle round is printed next to the slowest and the fastest. An order needs a cart, so the `order` flow adds a product before every order; only the order itself is counted. A refused request is counted as an error, its answer is printed, and the script exits with 1.
+
+Two runs of the same code, first / second:
+
+| Flow | Requests per second | p50 ms | p97.5 ms | p99 ms | Errors |
+|---|---|---|---|---|---|
+| `list`: product list, first page | 263 / 199 | 65 / 83 | 134 / 191 | 136 / 191 | 0 / 0 |
+| `detail`: product detail | 815 / 465 | 21 / 29 | 52 / 122 | 104 / 131 | 0 / 0 |
+| `search`: one common word | 163 / 159 | 114 / 111 | 195 / 219 | 213 / 241 | 0 / 0 |
+| `cart`: add to cart | 265 / 185 | 65 / 103 | 133 / 200 | 135 / 204 | 0 / 0 |
+| `order`: place order, one product, no code | 107 / 80 | 83 / 115 | 149 / 217 | 192 / 218 | 0 / 0 |
+
+**Do not compare a later run with this table.** Other programs used 87% and 54% of the processor just before these two runs, and the same code differs by up to 1.75 times between them. The script prints that percentage. An item that needs P0-3 takes its own numbers before the change, on a quiet machine.
+A first version measured each flow in one go of 6 s. There the same code differed by up to 4.8 times, which is why the rounds exist.
+Checked on that first version, which sent the same requests: list and search answer 50 products; 770 orders were stored with 770 completed carts and 770 items taken from stock; the process that sends the load used 8 to 15% of one core, so it is not what limits the numbers. Checked on the final version: with a wrong API key every request is an error; stopped halfway, it leaves no process behind, but the data stays in the temp folder as `mongo-mem-*` (234 MB).
+The flows do not cover an order with a discount code (P2-1), many orders of one product (P2-2), a comment next to an order of the same product (P2-3) or an order of several products (P2-4). Each of those items adds its own flow.
+Changed: bench/load.js, bench/server.js, package.json and package-lock.json (`autocannon` as a dev dependency, agreed by the owner)
+Deploy notes: none.
 
 ### P0-2 · done · 2026-12-24
 Claim: nothing shows which plan MongoDB picks for a query, so an index cannot be judged.
