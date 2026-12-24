@@ -18,6 +18,7 @@ const { createTokenPair } = require('../src/auth/authUtils')
 const { connectMongo, disconnectMongo } = require('../src/dbs/init.mongodb')
 const { comment } = require('../src/models/comment.model')
 const { discount, ENUM_DISCOUNT_APPLIES_TO, ENUM_DISCOUNT_TYPE } = require('../src/models/discount.model')
+const { discountUsage } = require('../src/models/discountUsage.model')
 const { inventory } = require('../src/models/inventory.model')
 const keyTokenModel = require('../src/models/keyToken.model')
 const { notification } = require('../src/models/notification.model')
@@ -248,7 +249,9 @@ const seedComments = async ({ hotProduct, buyers }) => {
 
 /** One code that many buyers used. Its limits are far away, so a load run is never refused by them. */
 const seedDiscount = async ({ shop, buyers }) => {
+    const _id = new ObjectId()
     await store(discount, [{
+        _id,
         discount_name: 'Bench sale',
         discount_description: 'Ten percent off, used many times',
         discount_type: ENUM_DISCOUNT_TYPE.percentage,
@@ -258,7 +261,6 @@ const seedDiscount = async ({ shop, buyers }) => {
         discount_end_date: FAR_AWAY,
         discount_max_use: 1000000,
         discount_use_count: SIZE.discountUses,
-        discount_users_used: Array.from({ length: SIZE.discountUses }, (_, i) => buyers[i % buyers.length]._id),
         discount_max_user_per_use: 1000000,
         discount_min_order_value: 0,
         discount_shopid: shop._id,
@@ -267,6 +269,13 @@ const seedDiscount = async ({ shop, buyers }) => {
         discount_product_ids: [],
         ...stamps(START)
     }])
+    for (const [start, end] of batches(SIZE.discountUses)) {
+        await store(discountUsage, Array.from({ length: end - start }, (_, i) => ({
+            usage_discountId: _id,
+            usage_userId: buyers[(start + i) % buyers.length]._id,
+            ...stamps(START)
+        })))
+    }
     return { code: DISCOUNT_CODE, shopId: shop.id }
 }
 
@@ -376,10 +385,7 @@ const report = async ({ heavyBuyer, hotProduct, discount: code }) => {
         { $group: { _id: '$product_shop', products: { $sum: 1 } } },
         { $group: { _id: null, shops: { $sum: 1 }, least: { $min: '$products' }, most: { $max: '$products' } } }
     ])
-    const [{ uses }] = await discount.aggregate([
-        { $match: { discount_code: code.code } },
-        { $project: { uses: { $size: '$discount_users_used' } } }
-    ])
+    const { _id: discountId } = await discount.findOne({ discount_code: code.code }).select('_id').lean()
     return [
         ['accounts', await shopModel.countDocuments()],
         ['key stores', await keyTokenModel.countDocuments()],
@@ -393,7 +399,7 @@ const report = async ({ heavyBuyer, hotProduct, discount: code }) => {
         ['inventories', await inventory.countDocuments()],
         ['comments on the hot product', await comment.countDocuments({ comment_productId: hotProduct.id })],
         ['  top comments', await comment.countDocuments({ comment_productId: hotProduct.id, comment_parentId: null })],
-        [`uses of ${code.code}`, uses],
+        [`uses of ${code.code}`, await discountUsage.countDocuments({ usage_discountId: discountId })],
         ['orders', await order.countDocuments()],
         ['  of the heavy buyer', await order.countDocuments({ order_userId: heavyBuyer.id })],
         ['notifications', await notification.countDocuments()],

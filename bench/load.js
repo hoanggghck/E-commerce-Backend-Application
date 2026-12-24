@@ -43,7 +43,7 @@ const post = (path, buyer, body) => ({ method: 'POST', path, buyer, body })
     all connections, so two requests at the same moment are for different buyers and products.
     Only the last step is measured. The ones before it are what it needs.
 */
-const flowsOf = ({ buyers, productIds }) => {
+const flowsOf = ({ buyers, productIds, saleProductIds, discount }) => {
     // An order must not find what the cart flow left in the cart, so the two share no buyer
     const half = buyers.length / 2
     const cartBuyers = buyers.slice(0, half)
@@ -61,6 +61,14 @@ const flowsOf = ({ buyers, productIds }) => {
         order: [
             turn => post('/cart', at(orderBuyers, turn), { productId: at(productIds, turn), quantity: 1 }),
             turn => post('/checkout/order', at(orderBuyers, turn), { address: '1 Bench Street' })
+        ],
+        // An order with the code that was used many times. Every order counts one use of the same code.
+        discount: [
+            turn => post('/cart', at(orderBuyers, turn), { productId: at(saleProductIds, turn), quantity: 1 }),
+            turn => post('/checkout/order', at(orderBuyers, turn), {
+                address: '1 Bench Street',
+                discounts: [{ shopId: discount.shopId, codeId: discount.code }]
+            })
         ]
     }
 }
@@ -179,8 +187,15 @@ const run = async () => {
     const seeded = await startSeededDatabase()
     let server
     try {
-        const products = await product.find({ isPublish: true }).sort({ _id: 1 }).limit(1000).select('_id').lean()
-        const flows = flowsOf({ buyers: seeded.buyers, productIds: products.map(({ _id }) => _id.toString()) })
+        const idsOf = async (filter) => {
+            const products = await product.find({ isPublish: true, ...filter }).sort({ _id: 1 }).limit(1000).select('_id').lean()
+            return products.map(({ _id }) => _id.toString())
+        }
+        const flows = flowsOf({
+            ...seeded,
+            productIds: await idsOf(),
+            saleProductIds: await idsOf({ product_shop: seeded.discount.shopId })
+        })
         server = await startServer(seeded.uri)
 
         const runs = FLOWS.filter(name => !chosen.length || chosen.includes(name)).map(name => ({

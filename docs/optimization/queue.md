@@ -51,7 +51,7 @@ Everything in `bench/` runs on `mongodb-memory-server`, never on the database in
 
 | ID | Item | Where | Needs | Status |
 |---|---|---|---|---|
-| P2-1 | `discount_users_used` gets one entry per use; checkout reads the whole array and counts in JavaScript. Move uses to a `DiscountUsage` collection with an index on `{ discountId, userId }`. Needs a migration script for existing codes | `src/models/discount.model.js`, `src/models/repositories/discount.repo.js`, `src/services/discount.service.js` | P0-3 | todo |
+| P2-1 | `discount_users_used` gets one entry per use; checkout reads the whole array and counts in JavaScript. Move uses to a `DiscountUsage` collection with an index on `{ discountId, userId }`. Needs a migration script for existing codes | `src/models/discount.model.js`, `src/models/repositories/discount.repo.js`, `src/services/discount.service.js` | P0-3 | done |
 | P2-2 | `inven_reservations` gets one entry per order line and nothing reads it. Stop writing it. The order already records what was bought | `src/models/inventory.model.js`, `src/models/repositories/inventory.repo.js` | P0-3 | todo |
 | P2-3 | A comment locks its thread by writing to the Product document, which every checkout of that product also writes. The two transactions conflict and one starts over. Lock a document of its own per product thread | `src/services/comment.service.js` | P0-3 | todo |
 | P2-4 | Checkout sends two writes per order line, one after another. Send the stock updates as one `bulkWrite`, and take the Product write out of the transaction | `src/models/repositories/inventory.repo.js`, `src/services/checkout.service.js` | P0-3 | blocked: D1 |
@@ -85,6 +85,25 @@ Do not start these because they are next. Start one when a result above shows th
 ## Results
 
 Newest first. One entry per finished item, written by `/optimize`.
+
+### P2-1 · done · 2026-12-24
+Claim: `discount_users_used` gets one entry per use, and an order with a code reads the whole array and counts in JavaScript.
+Measured next to the old code, in turns, on a code with 50,000 uses, no errors:
+
+| Flow `discount` | Requests per second, before / after | p50 ms, before / after | After / before, per round |
+|---|---|---|---|
+| One connection, 5 rounds | 18.7 / 37.3 | 41.3 / 16.2 | 1.63 to 2.43 |
+| 20 connections, 7 rounds | 0.0 / 24.0 | none finished / 225.4 | |
+
+With 20 buyers using one code at once, the old code finished no order in most rounds of 1.5 s: every order wrote the same document of 50,000 entries, collided with the others and started over. The new code still writes one counter per code, so orders with the same code still wait for each other.
+Uses are now documents in `DiscountUsages`, counted in the database by an index: 50 keys for an account with 50 uses. The code itself is read without its array.
+What stays the same: the limit of a code and the limit per account. The counter on the code is still written in the same transaction, so two orders of one account cannot both pass the check. A new test sends them at once. Deleting a code still answers with the accounts that used it, and removes its uses.
+Changed: src/models/discountUsage.model.js, src/models/discount.model.js, src/models/repositories/discount.repo.js, src/services/discount.service.js, scripts/move-discount-uses.js, package.json, CLAUDE.md, bench/seed.js, bench/load.js (flow `discount`), test/checkout.test.js (two tests added, none edited)
+Deploy notes, in this order:
+
+1. Deploy. The new code counts the uses in both places, so nobody gets a use too many before step 2.
+2. `npm run move-discount-uses` on the server. It moves 5,000 uses per transaction, and can be stopped and run again.
+3. After step 2, do not go back to an older version: it counts only the array, and would let accounts use a code again.
 
 ### P1-6 · done · 2026-12-24
 Claim: the public product list and the search return whole documents.
