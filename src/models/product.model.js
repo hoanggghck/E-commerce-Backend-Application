@@ -52,8 +52,8 @@ const productSchema = new Schema({
         set: (val) => Math.round(val * 10) / 10
     },
     product_variations: {type: Array, default: []},
-    isDraft: {type: Boolean, default: true, index: true, select: false}, // Select ko show ra khi minh FindOne 
-    isPublish: {type: Boolean, default: false, index: true, select: false},
+    isDraft: {type: Boolean, default: true, select: false}, // Select ko show ra khi minh FindOne 
+    isPublish: {type: Boolean, default: false, select: false},
 }, {
     timestamps: true,
     collection: COLLECTION_NAME
@@ -61,6 +61,10 @@ const productSchema = new Schema({
 // Middleware
 // create index for search
 productSchema.index({product_name: 'text', product_description: 'text'})
+// The published products and the drafts of one shop, newest change first
+productSchema.index({ product_shop: 1, isPublish: 1, updatedAt: -1 })
+// The public list, in both directions
+productSchema.index({ isPublish: 1, _id: -1 })
 productSchema.pre('save', function () {
     this.product_slug = slugify(this.product_name, {lower: true})
 })

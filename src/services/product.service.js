@@ -73,7 +73,8 @@ class ProductFactory {
 
     // Query
     static async findAllDraftForShop({ product_shop, ...paging }) {
-        return await queryProduct({ query: { product_shop, isDraft: true }, ...toPaging(paging) })
+        // isDraft is always the opposite of isPublish, so one index serves both lists
+        return await queryProduct({ query: { product_shop, isPublish: false }, ...toPaging(paging) })
     }
 
     static async findAllPublishForShop({ product_shop, ...paging }) {
