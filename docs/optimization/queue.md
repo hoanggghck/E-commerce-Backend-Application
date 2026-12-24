@@ -92,7 +92,8 @@ Newest first. One entry per finished item, written by `/optimize`.
 Claim: a push to `main` deploys without running a test.
 After: a `test` job runs `npm ci` and `npm test` on a machine of GitHub, for every pull request to `main` and every push to it. The deploy job needs it, so it does not start when a test or lint fails. A pull request is only tested; its code never runs on the live server. The server installs with `npm ci --omit=dev`, tried in P3-3.
 Checked: the `test` job ran on the pull request of this change. That a failing test stops a deploy follows from `needs: test` and was not tried, because it takes a broken push to `main`.
-Changed: .github/workflows/node.js.yml, CLAUDE.md
+The first run failed: Node.js 20, which production uses, does not read the pattern `test/*.test.js` in quotes. Without the quotes the shell of Linux fills it in, and newer versions of Node.js do it themselves on Windows.
+Changed: .github/workflows/node.js.yml, package.json, CLAUDE.md
 Deploy notes: a deploy takes longer by the time of the tests.
 
 ### P3-6 · done · 2026-12-24

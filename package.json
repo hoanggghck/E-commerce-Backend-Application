@@ -10,7 +10,7 @@
     "move-discount-uses": "node scripts/move-discount-uses.js",
     "lint": "eslint . --max-warnings 0",
     "pretest": "npm run lint",
-    "test": "node --test \"test/*.test.js\""
+    "test": "node --test test/*.test.js"
   },
   "keywords": [],
   "author": "",
