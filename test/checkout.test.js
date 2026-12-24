@@ -6,6 +6,8 @@ const { useDatabase, call, signUp, addProduct, addDiscount } = require('./helper
 const { inventory } = require('../src/models/inventory.model')
 const { product } = require('../src/models/product.model')
 const { discount } = require('../src/models/discount.model')
+const { discountUsage } = require('../src/models/discountUsage.model')
+const DiscountService = require('../src/services/discount.service')
 
 const add = (shop, productId, quantity = 1) => call('post', '/cart', { shop, body: { productId, quantity } })
 const order = (shop, discounts) => call('post', '/checkout/order', { shop, body: { address: '1 Main Street', discounts } })
@@ -87,6 +89,45 @@ describe('cart and checkout', () => {
         // One use per account
         await add(buyer, item._id)
         assert.equal((await order(buyer, code)).status, 400)
+    })
+
+    it('lets an account use a code as often as allowed, also when it orders many times at once', async () => {
+        const [shop, buyer] = [await signUp(), await signUp()]
+        const item = await addProduct(shop)
+        await addDiscount(shop, { maxUserPerUse: 2 })
+        const code = [{ shopId: shop.id, codeId: 'TEN' }]
+        const statuses = []
+        for (let i = 0; i < 3; i++) {
+            await add(buyer, item._id)
+            statuses.push(...(await Promise.all([order(buyer, code), order(buyer, code)])).map(res => res.status))
+        }
+        assert.equal(statuses.filter(status => status === 201).length, 2)
+        assert.equal((await discount.findOne({ discount_shopid: shop.id })).discount_use_count, 2)
+        assert.equal(await discountUsage.countDocuments({ usage_userId: buyer.id }), 2)
+    })
+
+    it('counts the uses a code still keeps in itself, before and after they are moved', async () => {
+        const [shop, buyer] = [await signUp(), await signUp()]
+        const item = await addProduct(shop)
+        const { _id } = (await addDiscount(shop, { maxUserPerUse: 3 })).body.metadata
+        const code = [{ shopId: shop.id, codeId: 'TEN' }]
+        const statusOfOrder = async () => {
+            await add(buyer, item._id)
+            return (await order(buyer, code)).status
+        }
+        // No request can store the older shape any more, so the test writes it
+        await discount.updateOne({ _id }, { discount_users_used: [buyer.id, shop.id, buyer.id] })
+        assert.equal(await statusOfOrder(), 201)
+        assert.equal(await statusOfOrder(), 400)
+        assert.equal(await DiscountService.moveOldUses({ limit: 2 }), 3)
+        assert.equal(await DiscountService.moveOldUses(), 0)
+        assert.equal((await discount.findById(_id)).discount_users_used.length, 0)
+        assert.equal(await discountUsage.countDocuments({ usage_discountId: _id, usage_userId: buyer.id }), 3)
+        assert.equal(await statusOfOrder(), 400)
+
+        const removed = await call('delete', '/discount', { shop, body: { codeId: 'TEN' } })
+        assert.equal(removed.body.metadata.discount_users_used.length, 4)
+        assert.equal(await discountUsage.countDocuments({ usage_discountId: _id }), 0)
     })
 
     it('takes nothing when one product is sold out', async () => {

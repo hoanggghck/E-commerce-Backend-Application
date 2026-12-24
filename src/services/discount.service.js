@@ -1,13 +1,17 @@
 'use strict'
 
 const { BadRequestError, ConflictRequestError, NotFoundError } = require('../core/error.response')
+const { withTransaction } = require('../helpers/transaction')
 const { ENUM_DISCOUNT_APPLIES_TO, ENUM_DISCOUNT_TYPE } = require('../models/discount.model')
 const {
     createDiscount,
     findDiscount,
     findActiveDiscounts,
+    countDiscountUses,
     markDiscountUsed,
-    removeDiscount
+    removeDiscount,
+    findDiscountsWithOldUses,
+    moveOldDiscountUses
 } = require('../models/repositories/discount.repo')
 const { findAllProduct, findProductsOnSale } = require('../models/repositories/product.repo')
 const { roundMoney } = require('../utils')
@@ -104,7 +108,7 @@ class DiscountService {
         if (now < found.discount_start_date || now > found.discount_end_date) throw new BadRequestError('Discount expired')
         if (found.discount_max_use <= 0) throw new BadRequestError('Discount is used up')
 
-        const timesUsed = found.discount_users_used.filter(user => user.toString() === userId.toString()).length
+        const timesUsed = await countDiscountUses({ discountId: found._id, userId, session })
         if (timesUsed >= found.discount_max_user_per_use) throw new BadRequestError('You already used this discount')
 
         const totalOrder = sumOf(products)
@@ -135,9 +139,23 @@ class DiscountService {
     }
 
     static async deleteDiscount({ shopId, codeId }) {
-        const removed = await removeDiscount({ shopId, code: toText(codeId, 'codeId').toUpperCase() })
+        const code = toText(codeId, 'codeId').toUpperCase()
+        const removed = await withTransaction(session => removeDiscount({ shopId, code, session }))
         if (!removed) throw new NotFoundError('Discount not found')
         return removed
+    }
+
+    /** For scripts/move-discount-uses.js. A few thousand at a time, so no transaction gets too long. */
+    static async moveOldUses({ limit = 5000 } = {}) {
+        let total = 0
+        for (const { _id: discountId } of await findDiscountsWithOldUses()) {
+            let moved
+            do {
+                moved = await withTransaction(session => moveOldDiscountUses({ discountId, limit, session }))
+                total += moved
+            } while (moved)
+        }
+        return total
     }
 }
 

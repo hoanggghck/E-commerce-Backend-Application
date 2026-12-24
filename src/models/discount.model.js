@@ -24,7 +24,8 @@ const discountSchema = new Schema({
     discount_end_date: { type: Date, required: true },
     discount_max_use: { type: Number, required: true, min: 0 }, // Số lượng tối đa đc sử dụng => neu ve 0 la het
     discount_use_count: { type: Number, default: 0 }, // Số lượng đã sử dụng
-    discount_users_used: { type: [Schema.Types.ObjectId], default: [] }, // Dánh sách user sử dụng
+    // Uses from before DiscountUsages existed. Only scripts/move-discount-uses.js writes here, to empty it.
+    discount_users_used: { type: [Schema.Types.ObjectId], default: [] },
     discount_max_user_per_use: { type: Number, required: true, min: 1 }, // Số lượng tối đa một user được sử dụng
     discount_min_order_value: { type: Number, required: true }, // Giảm tối thiểu bao nhiêu
     discount_shopid: { type: Schema.Types.ObjectId, ref: 'Shop', required: true },

@@ -9,6 +9,7 @@ REST API for a marketplace with many shops. Node.js 20+, Express 4, Mongoose 9, 
 | `npm run dev` | Start with reload on port 3055. Needs `.env` (copy `.env.example`). |
 | `npm test` | Lint, then all automated tests. Real HTTP requests against a MongoDB in memory; the first run downloads MongoDB. |
 | `npm run lint` | Lint alone: mistakes and the direction of the layers. |
+| `npm run move-discount-uses` | Moves the uses of discount codes into `DiscountUsages`. Once, after the deploy of P2-1. Writes to the database in `.env`. |
 | `npm run create-api-key` | Prints a key for the `x-api-key` header. Writes to the database in `.env`. |
 
 `npm test` is the one check: run it once when a change is ready, before saying it is done. It stops at lint when lint fails. There is no formatter and no type checker.
