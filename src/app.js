@@ -7,8 +7,17 @@ const { toErrorResponse } = require('./helpers/errorHandler')
 
 const app = express()
 
+/** One line per request that a log tool can read. Without the query: what a client puts there is not ours to keep. */
+const toJsonLine = (tokens, req, res) => JSON.stringify({
+    time: tokens.date(req, res, 'iso'),
+    method: tokens.method(req, res),
+    path: tokens.url(req, res).split('?')[0],
+    status: Number(tokens.status(req, res)) || null,
+    ms: Number(tokens['response-time'](req, res)) || null
+})
+
 // init middleware
-if (process.env.NODE_ENV !== 'test') app.use(morgan('dev'))
+if (process.env.NODE_ENV !== 'test') app.use(morgan(process.env.NODE_ENV === 'production' ? toJsonLine : 'dev'))
 app.use(helmet())
 app.use(compression())
 app.use(express.json())
