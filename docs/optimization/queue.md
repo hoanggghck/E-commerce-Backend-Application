@@ -40,7 +40,7 @@ Everything in `bench/` runs on `mongodb-memory-server`, never on the database in
 |---|---|---|---|---|
 | P1-1 | `Keys.user` has no index, and `authentication` looks it up on every private request. Add a unique index. On the access-token path use `.lean()` and select `publicKey` only; the refresh path keeps the full document. Deploy note: find duplicate `user` values before the unique index can build | `src/models/keyToken.model.js`, `src/services/keyToken.service.js`, `src/auth/authUtils.js` | P0-2 | done |
 | P1-2 | Comments have no index. Add `{ comment_productId: 1, comment_left: 1 }` and `{ comment_productId: 1, comment_right: 1 }` | `src/models/comment.model.js` | P0-2 | done |
-| P1-3 | Product lists. Add `{ product_shop: 1, isPublish: 1, updatedAt: -1 }` and `{ isPublish: 1, _id: -1 }`, remove the two single boolean indexes. The draft list filters on `isDraft`; `isDraft` is always the opposite of `isPublish` (both are set together in `setPublished`), so let explain decide between filtering on `isPublish: false` and a second index. Deploy note: drop the old indexes | `src/models/product.model.js`, `src/models/repositories/product.repo.js` | P0-2 | todo |
+| P1-3 | Product lists. Add `{ product_shop: 1, isPublish: 1, updatedAt: -1 }` and `{ isPublish: 1, _id: -1 }`, remove the two single boolean indexes. The draft list filters on `isDraft`; `isDraft` is always the opposite of `isPublish` (both are set together in `setPublished`), so let explain decide between filtering on `isPublish: false` and a second index. Deploy note: drop the old indexes | `src/models/product.model.js`, `src/models/repositories/product.repo.js` | P0-2 | done |
 | P1-4 | Order history and notifications sort by `_id` behind an index on the account only. Replace with `{ order_userId: 1, _id: -1 }` and `{ noti_receiveId: 1, _id: -1 }` | `src/models/order.model.js`, `src/models/notification.model.js` | P0-2 | todo |
 | P1-5 | The API key is read from MongoDB on every request. Keep it in the process for 60 seconds. A revoked key then works for up to 60 seconds more | `src/auth/checkAuth.js`, `src/services/apiKey.service.js` | P0-3 | todo |
 | P1-6 | The public product list and search return whole documents. Select the fields of D5 | `src/models/repositories/product.repo.js`, `README.md` | P0-3 | blocked: D5 |
@@ -85,6 +85,24 @@ Do not start these because they are next. Start one when a result above shows th
 ## Results
 
 Newest first. One entry per finished item, written by `/optimize`.
+
+### P1-3 · done · 2026-12-24
+Claim: the product lists of a shop sort in memory behind an index on a single boolean.
+Before / after, documents examined for 50 returned, and ms per call (middle of 5 rounds, index sets in turns in one process):
+
+| Query | Before | After |
+|---|---|---|
+| Published products of one shop | IXSCAN `isPublish`, sort in memory, 90,000, 140.6 ms | IXSCAN `product_shop, isPublish, updatedAt`, 50, 1.5 ms |
+| Drafts of one shop | IXSCAN `isDraft`, sort in memory, 10,000, 23.1 ms | the same index, 50, 1.2 ms |
+| Public list, page 1 | IXSCAN `_id`, 50, 1.0 ms | IXSCAN `isPublish, _id`, 50, 1.1 ms |
+| Public list, page 1000 | IXSCAN `_id`, 55,400, 155.7 ms | IXSCAN `isPublish, _id`, 50 (and 50,000 keys), 35.8 ms |
+| Public list, oldest first | IXSCAN `_id`, 250, 1.8 ms | IXSCAN `isPublish, _id`, 50, 1.1 ms |
+| Update of the stock of one product | 2.3 ms | 2.5 ms, within the noise |
+
+The public index wins nothing on page 1, as P0-2 expected, but the skip of a deep page now runs on the index alone.
+Drafts are found with `isPublish: false` instead of a second index. Both flags are set together by every version of the code in git, and their defaults are opposite.
+Changed: src/models/product.model.js, src/services/product.service.js
+Deploy notes: the two new indexes are built before the server listens. Mongoose does not drop the old ones. After the deploy, in `mongosh`: `db.Products.dropIndex('isDraft_1')` and `db.Products.dropIndex('isPublish_1')`.
 
 ### P1-2 · done · 2026-12-24
 Claim: comments have no index, so every query of a thread scans the collection.
