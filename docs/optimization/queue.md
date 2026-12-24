@@ -39,7 +39,7 @@ Everything in `bench/` runs on `mongodb-memory-server`, never on the database in
 | ID | Item | Where | Needs | Status |
 |---|---|---|---|---|
 | P1-1 | `Keys.user` has no index, and `authentication` looks it up on every private request. Add a unique index. On the access-token path use `.lean()` and select `publicKey` only; the refresh path keeps the full document. Deploy note: find duplicate `user` values before the unique index can build | `src/models/keyToken.model.js`, `src/services/keyToken.service.js`, `src/auth/authUtils.js` | P0-2 | done |
-| P1-2 | Comments have no index. Add `{ comment_productId: 1, comment_left: 1 }` and `{ comment_productId: 1, comment_right: 1 }` | `src/models/comment.model.js` | P0-2 | todo |
+| P1-2 | Comments have no index. Add `{ comment_productId: 1, comment_left: 1 }` and `{ comment_productId: 1, comment_right: 1 }` | `src/models/comment.model.js` | P0-2 | done |
 | P1-3 | Product lists. Add `{ product_shop: 1, isPublish: 1, updatedAt: -1 }` and `{ isPublish: 1, _id: -1 }`, remove the two single boolean indexes. The draft list filters on `isDraft`; `isDraft` is always the opposite of `isPublish` (both are set together in `setPublished`), so let explain decide between filtering on `isPublish: false` and a second index. Deploy note: drop the old indexes | `src/models/product.model.js`, `src/models/repositories/product.repo.js` | P0-2 | todo |
 | P1-4 | Order history and notifications sort by `_id` behind an index on the account only. Replace with `{ order_userId: 1, _id: -1 }` and `{ noti_receiveId: 1, _id: -1 }` | `src/models/order.model.js`, `src/models/notification.model.js` | P0-2 | todo |
 | P1-5 | The API key is read from MongoDB on every request. Keep it in the process for 60 seconds. A revoked key then works for up to 60 seconds more | `src/auth/checkAuth.js`, `src/services/apiKey.service.js` | P0-3 | todo |
@@ -85,6 +85,35 @@ Do not start these because they are next. Start one when a result above shows th
 ## Results
 
 Newest first. One entry per finished item, written by `/optimize`.
+
+### P1-2 · done · 2026-12-24
+Claim: comments have no index, so every query of a thread scans the collection.
+Before and after, documents examined / returned or matched, on 10,000 comments of one product:
+
+| Query | Before | After |
+|---|---|---|
+| Top comments, first page | COLLSCAN, sort in memory, 10,000 / 50 | IXSCAN `left`, 246 / 50 |
+| Replies of one comment | COLLSCAN, sort in memory, 10,000 / 4 | IXSCAN `left`, 4 / 4 |
+| Highest right number, for a new top comment | COLLSCAN, sort in memory, 10,000 / 1 | IXSCAN `right`, 1 / 1 |
+| Delete a comment and its replies | COLLSCAN, 10,000 / 5 | IXSCAN `left`, 5 / 5 |
+| Renumber after a reply to the first comment, two updates | COLLSCAN, 10,000 / 9,995 and 9,996 | IXSCAN, 9,995 / 9,995 and 9,996 / 9,996 |
+
+The top comments still read past the replies between them, four per comment in the seed.
+Time of the service call in ms, middle of 7 rounds (fastest - slowest), with and without the indexes in turns in one process:
+
+| Call | Without | With |
+|---|---|---|
+| List top comments | 11.2 (7.5 - 14.5) | 8.2 (3.9 - 14.5) |
+| List replies of one | 11.1 (8.3 - 17.3) | 2.0 (1.8 - 4.4) |
+| New top comment | 15.6 (11.9 - 26.8) | 5.7 (4.6 - 6.5) |
+| Reply to the last thread | 30.9 (21.1 - 38.2) | 6.4 (5.6 - 7.2) |
+| **Reply to the first thread** | 269.9 (215.5 - 349.1) | **466.0 (428.7 - 612.1)** |
+| **Delete that reply** | 280.0 (234.8 - 503.2) | **432.2 (392.9 - 559.2)** |
+
+**Worse:** a reply or a delete early in a long thread renumbers every later comment, and each new number now also changes an index entry. The product stays locked for that time (P2-3). P2-5 is the item for the renumbering itself. The owner kept both indexes.
+The seed holds comments of one product only. Without the indexes a scan reads the comments of all products, so the "without" times grow with the collection and the "with" times do not. That was not measured.
+Changed: src/models/comment.model.js
+Deploy notes: both indexes are built before the server listens, so the first start takes longer when there are many comments.
 
 ### P1-1 · done · 2026-12-24
 Claim: `Keys.user` has no index, and every private request looks it up and loads the whole key store.
