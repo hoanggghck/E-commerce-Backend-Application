@@ -67,7 +67,7 @@ These have no benchmark. The proof is the check named in the item.
 | ID | Item | Where | Needs | Status |
 |---|---|---|---|---|
 | P3-1 | One process uses one core. Add a PM2 file with cluster mode, and reload instead of restart so a deploy drops no request. Proof: the PM2 process list on the server, checked by the owner | `ecosystem.config.js`, `.github/workflows/node.js.yml` | | todo |
-| P3-2 | A push to `main` deploys without running a test. Add a test job in front (`npm test` runs lint first, so it gates both), and install with `npm ci --omit=dev` on the server. Proof: a failing test stops the deploy | `.github/workflows/node.js.yml` | | todo |
+| P3-2 | A push to `main` deploys without running a test. Add a test job in front (`npm test` runs lint first, so it gates both), and install with `npm ci --omit=dev` on the server. Proof: a failing test stops the deploy | `.github/workflows/node.js.yml` | | done |
 | P3-3 | `amqplib`, `kafkajs` and `redis` are used only by experiments or dead files; `crypto-js` is used nowhere. Move the first three to dev dependencies, remove the last. Proof: `npm test` passes after `npm ci --omit=dev` | `package.json` | | done |
 | P3-4 | Nginx notes: an upstream with keep-alive, gzip at Nginx, a request limit on login and sign-up. Documentation only; the server is outside the repo | `docs/nginx.command.md` | | done |
 | P3-5 | Indexes are built when the server starts. Move the build to a deploy step and turn `autoIndex` off in production | `src/dbs/init.mongodb.js`, `scripts/` | P1-1, P1-2, P1-3, P1-4 | todo |
@@ -87,6 +87,13 @@ Do not start these because they are next. Start one when a result above shows th
 ## Results
 
 Newest first. One entry per finished item, written by `/optimize`.
+
+### P3-2 · done · 2026-12-24
+Claim: a push to `main` deploys without running a test.
+After: a `test` job runs `npm ci` and `npm test` on a machine of GitHub, for every pull request to `main` and every push to it. The deploy job needs it, so it does not start when a test or lint fails. A pull request is only tested; its code never runs on the live server. The server installs with `npm ci --omit=dev`, tried in P3-3.
+Checked: the `test` job ran on the pull request of this change. That a failing test stops a deploy follows from `needs: test` and was not tried, because it takes a broken push to `main`.
+Changed: .github/workflows/node.js.yml, CLAUDE.md
+Deploy notes: a deploy takes longer by the time of the tests.
 
 ### P3-6 · done · 2026-12-24
 Claim: `morgan('dev')` writes coloured lines in production.

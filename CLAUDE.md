@@ -18,7 +18,7 @@ After cloning, turn the commit gate on once: `git config core.hooksPath .githook
 
 ## Hard rules
 
-1. **A push to `main` deploys to production.** `.github/workflows/node.js.yml` runs on a self-hosted runner and restarts the live process, with no test step. Never push, and never commit, without the owner's yes.
+1. **A push to `main` deploys to production.** `.github/workflows/node.js.yml` runs on a self-hosted runner and restarts the live process once the tests have passed. Never push, and never commit, without the owner's yes.
 2. **Never point a script at the database in `.env`.** Seeds, benchmarks, migrations and experiments run against `mongodb-memory-server`. `MONGODB_URI` may be a real cluster.
 3. **These behaviours are frozen.** Stock never goes below zero, a discount code never goes over its limit, one cart becomes one order, a refresh token works once, prices come from the database. The tests in `test/` guard them. If a change needs one of those tests edited, it is a behaviour change: stop and ask.
 4. **A new dependency needs the owner's yes.**
