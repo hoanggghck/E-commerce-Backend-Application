@@ -59,7 +59,7 @@ Every route starts with `/v1/api` and needs the `x-api-key` header. Private rout
 | `POST /checkout/order` | yes | Places the order |
 | `GET /checkout/order`, `/checkout/order/:id` | yes | Order history |
 | `POST`, `GET`, `DELETE /comment` | yes | |
-| `GET /notification` | yes | New orders and products of the shop |
+| `GET /notification` | yes | New orders and products of the shop, of the last 90 days |
 | `POST /upload`, `/upload/thumb`, `/upload/bucket` | yes | Images to Cloudinary or S3 |
 
 Order body:

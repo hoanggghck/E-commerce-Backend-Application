@@ -57,7 +57,7 @@ Everything in `bench/` runs on `mongodb-memory-server`, never on the database in
 | P2-3 | A comment locks its thread by writing to the Product document, which every checkout of that product also writes. The two transactions conflict and one starts over. Lock a document of its own per product thread | `src/services/comment.service.js` | P0-3 | dropped |
 | P2-4 | Checkout sends two writes per order line, one after another. Send the stock updates as one `bulkWrite`, and take the Product write out of the transaction | `src/models/repositories/inventory.repo.js`, `src/services/checkout.service.js` | P0-3 | done |
 | P2-5 | A reply renumbers every later comment of the product. Measure again after P1-2; only if it is still slow, propose another storage model | `src/services/comment.service.js` | P1-2 | done |
-| P2-6 | Notifications are kept forever. Add a TTL index on `createdAt` | `src/models/notification.model.js` | | blocked: D3 |
+| P2-6 | Notifications are kept forever. Add a TTL index on `createdAt` | `src/models/notification.model.js` | | done |
 | P2-7 | Store `comment_path` instead of `comment_left` and `comment_right`, with a migration script | `src/models/comment.model.js`, `src/services/comment.service.js`, `scripts/`, `bench/seed.js` | P2-5 | blocked: D6 |
 
 ## P3: runtime and deploy
@@ -87,6 +87,13 @@ Do not start these because they are next. Start one when a result above shows th
 ## Results
 
 Newest first. One entry per finished item, written by `/optimize`.
+
+### P2-6 · done · 2026-12-24
+Claim: notifications are kept forever.
+After: a TTL index on `createdAt`. MongoDB removes a notification when it is 90 days old (D3).
+Checked on a database in memory with notifications of 1, 89, 91 and 400 days: the first two were left. There is no benchmark. The gain is that the collection stops growing; the cost is one more index for every new notification, which was not measured.
+Changed: src/models/notification.model.js, bench/seed.js (its dates are fixed, so the removal is off there), README.md
+Deploy notes: **the first start after the deploy deletes every notification older than 90 days, for good.** MongoDB begins within a minute after the index is built.
 
 ### P2-5 · done · 2026-12-24
 Claim: a reply renumbers every later comment of the product.
