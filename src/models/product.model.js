@@ -63,6 +63,8 @@ const productSchema = new Schema({
 productSchema.index({product_name: 'text', product_description: 'text'})
 // The published products and the drafts of one shop, newest change first
 productSchema.index({ product_shop: 1, isPublish: 1, updatedAt: -1 })
+// The products a discount code works for, newest first
+productSchema.index({ product_shop: 1, isPublish: 1, _id: -1 })
 // The public list, in both directions
 productSchema.index({ isPublish: 1, _id: -1 })
 productSchema.pre('save', function () {

@@ -45,7 +45,7 @@ Everything in `bench/` runs on `mongodb-memory-server`, never on the database in
 | P1-5 | The API key is read from MongoDB on every request. Keep it in the process for 60 seconds. A revoked key then works for up to 60 seconds more | `src/auth/checkAuth.js`, `src/services/apiKey.service.js` | P0-3 | todo |
 | P1-6 | The public product list and search return whole documents. Select the fields of D5 | `src/models/repositories/product.repo.js`, `README.md` | P0-3 | blocked: D5 |
 | P1-7 | Search filters `isPublish` after the text match. Rebuild the text index as `{ isPublish: 1, product_name: 'text', product_description: 'text' }` | `src/models/product.model.js` | P0-2 | blocked: D4 |
-| P1-8 | The products a discount code works for are one shop's published products, sorted by `_id`. That walks the `_id` index: 11,000 examined for 50 returned (P0-2). No index of P1-3 serves both this filter and this sort. Explain it again after P1-3; if it still reads much more than it returns, add `{ product_shop: 1, isPublish: 1, _id: -1 }` | `src/models/product.model.js`, `src/services/discount.service.js` | P1-3 | todo |
+| P1-8 | The products a discount code works for are one shop's published products, sorted by `_id`. That walks the `_id` index: 11,000 examined for 50 returned (P0-2). No index of P1-3 serves both this filter and this sort. Explain it again after P1-3; if it still reads much more than it returns, add `{ product_shop: 1, isPublish: 1, _id: -1 }` | `src/models/product.model.js`, `src/services/discount.service.js` | P1-3 | done |
 
 ## P2: documents that grow and writes that collide
 
@@ -85,6 +85,15 @@ Do not start these because they are next. Start one when a result above shows th
 ## Results
 
 Newest first. One entry per finished item, written by `/optimize`.
+
+### P1-8 · done · 2026-12-24
+Claim: the products a discount code works for read much more than they return, also after P1-3.
+Before P1-3: IXSCAN `_id`, 11,000 documents examined for 50 returned, 41.4 ms.
+Before, with P1-3: IXSCAN `product_shop, isPublish, updatedAt`, sort in memory, 450 examined for 50 returned, 3.0 ms.
+After: IXSCAN `product_shop, isPublish, _id`, 50 examined for 50 returned, 0.8 ms. The 450 are all published products of the shop, so that number grows with the shop and the 50 does not.
+The times are the middle of 5 rounds of the P1-3 run. An update of the stock of a product took 2.3 ms with this index and 2.5 ms without it, so the extra index does not show there.
+Changed: src/models/product.model.js
+Deploy notes: the index is built before the server listens.
 
 ### P1-3 · done · 2026-12-24
 Claim: the product lists of a shop sort in memory behind an index on a single boolean.
