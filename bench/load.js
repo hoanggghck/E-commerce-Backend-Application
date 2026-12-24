@@ -62,6 +62,12 @@ const flowsOf = ({ buyers, productIds, saleProductIds, discount }) => {
             turn => post('/cart', at(orderBuyers, turn), { productId: at(productIds, turn), quantity: 1 }),
             turn => post('/checkout/order', at(orderBuyers, turn), { address: '1 Bench Street' })
         ],
+        // One order of five products
+        several: [
+            ...Array.from({ length: PRODUCTS_IN_CART }, (_, i) => turn =>
+                post('/cart', at(orderBuyers, turn), { productId: at(productIds, turn * PRODUCTS_IN_CART + i), quantity: 1 })),
+            turn => post('/checkout/order', at(orderBuyers, turn), { address: '1 Bench Street' })
+        ],
         // Everybody buys the same product, so every order takes from the same stock
         hot: [
             turn => post('/cart', at(orderBuyers, turn), { productId: at(productIds, 0), quantity: 1 }),

@@ -54,7 +54,7 @@ Everything in `bench/` runs on `mongodb-memory-server`, never on the database in
 | P2-1 | `discount_users_used` gets one entry per use; checkout reads the whole array and counts in JavaScript. Move uses to a `DiscountUsage` collection with an index on `{ discountId, userId }`. Needs a migration script for existing codes | `src/models/discount.model.js`, `src/models/repositories/discount.repo.js`, `src/services/discount.service.js` | P0-3 | done |
 | P2-2 | `inven_reservations` gets one entry per order line and nothing reads it. Stop writing it. The order already records what was bought | `src/models/inventory.model.js`, `src/models/repositories/inventory.repo.js` | P0-3 | done |
 | P2-3 | A comment locks its thread by writing to the Product document, which every checkout of that product also writes. The two transactions conflict and one starts over. Lock a document of its own per product thread | `src/services/comment.service.js` | P0-3 | todo |
-| P2-4 | Checkout sends two writes per order line, one after another. Send the stock updates as one `bulkWrite`, and take the Product write out of the transaction | `src/models/repositories/inventory.repo.js`, `src/services/checkout.service.js` | P0-3 | blocked: D1 |
+| P2-4 | Checkout sends two writes per order line, one after another. Send the stock updates as one `bulkWrite`, and take the Product write out of the transaction | `src/models/repositories/inventory.repo.js`, `src/services/checkout.service.js` | P0-3 | done |
 | P2-5 | A reply renumbers every later comment of the product. Measure again after P1-2; only if it is still slow, propose another storage model | `src/services/comment.service.js` | P1-2 | todo |
 | P2-6 | Notifications are kept forever. Add a TTL index on `createdAt` | `src/models/notification.model.js` | | blocked: D3 |
 
@@ -85,6 +85,21 @@ Do not start these because they are next. Start one when a result above shows th
 ## Results
 
 Newest first. One entry per finished item, written by `/optimize`.
+
+### P2-4 · done · 2026-12-24
+Claim: checkout sends two writes per order line, one after another, inside the transaction.
+Measured next to the old code, one order at a time, old and new in turns for every single order, 200 pairs:
+
+| Order | p25 / p50 / p75 ms before | p25 / p50 / p75 ms after | The new code was faster |
+|---|---|---|---|
+| `several`: five products | 34.4 / 40.6 / 54.4 | 23.6 / 26.2 / 30.0 | 188 of 200 |
+| `order`: one product | 9.2 / 10.3 / 12.6 | 9.0 / 10.0 / 12.6 | 113 of 200, no difference |
+
+With 4 and with 20 connections the spread between two rounds of the same code was larger than any difference, on a machine that other programs kept busy. So the gain under load is not measured.
+The stock of all lines is now taken with one `bulkWrite`. The check and the change are still one update per line, and an order that is short of one item is undone as a whole. The message still names the item. When the stock came back in the meantime, it says "Not enough stock. Please try again".
+**The quantity on a product follows a moment after the order** (D1). `Inventories` decides what can be sold. If the process stops between the order and that write, the shown quantity stays too high until the shop sets it again.
+Changed: src/models/repositories/inventory.repo.js, src/services/checkout.service.js, bench/load.js (flow `several`), test/checkout.test.js (the assertion D1 names now waits for the quantity, one assertion added), .claude/rules/mongodb.md
+Deploy notes: none.
 
 ### P2-2 · done · 2026-12-24
 Claim: `inven_reservations` gets one entry per order line and nothing reads it.

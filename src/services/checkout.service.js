@@ -4,7 +4,7 @@ const { BadRequestError, NotFoundError } = require('../core/error.response')
 const { withTransaction } = require('../helpers/transaction')
 const { order } = require('../models/order.model')
 const { findActiveCart, completeCart } = require('../models/repositories/cart.repo')
-const { reserveStock } = require('../models/repositories/inventory.repo')
+const { reserveStock, findShortItem, lowerShownQuantity } = require('../models/repositories/inventory.repo')
 const { findProductsOnSale } = require('../models/repositories/product.repo')
 const { roundMoney } = require('../utils')
 const { toObjectId, toPaging, toText } = require('../utils/validate')
@@ -93,9 +93,11 @@ class CheckoutService {
         const newOrder = await withTransaction(async session => {
             const { cartId, checkoutOrder, shopOrders } = await CheckoutService.checkoutReview({ userId, discounts, session })
 
-            for (const { productId, name, quantity } of shopOrders.flatMap(shop => shop.item_products)) {
-                const isReserved = await reserveStock({ productId, quantity, session })
-                if (!isReserved) throw new BadRequestError(`Not enough stock for ${name}`)
+            const items = shopOrders.flatMap(shop => shop.item_products)
+            if (!await reserveStock({ items, session })) {
+                const short = await findShortItem(items)
+                // Another order may have been undone since, and then nothing is short any more
+                throw new BadRequestError(short ? `Not enough stock for ${short.name}` : 'Not enough stock. Please try again')
             }
             for (const { discountId } of shopOrders) {
                 if (discountId) await DiscountService.useDiscount({ discountId, userId, session })
@@ -111,6 +113,7 @@ class CheckoutService {
             return created
         })
 
+        lowerShownQuantity(newOrder.order_shops.flatMap(shop => shop.item_products)).catch(console.error)
         for (const { shopId } of newOrder.order_shops) {
             pushNotiToSystem({
                 type: 'ORDER-01',
