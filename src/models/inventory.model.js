@@ -25,10 +25,6 @@ const inventorySchema = new Schema({
         type: Schema.Types.ObjectId,
         ref: "Shop"
     },
-    inven_reservations: {
-        type: Array,
-        default: []
-    },
 }, {
     timestamps: true,
     collection: COLLECTION_NAME

@@ -62,6 +62,11 @@ const flowsOf = ({ buyers, productIds, saleProductIds, discount }) => {
             turn => post('/cart', at(orderBuyers, turn), { productId: at(productIds, turn), quantity: 1 }),
             turn => post('/checkout/order', at(orderBuyers, turn), { address: '1 Bench Street' })
         ],
+        // Everybody buys the same product, so every order takes from the same stock
+        hot: [
+            turn => post('/cart', at(orderBuyers, turn), { productId: at(productIds, 0), quantity: 1 }),
+            turn => post('/checkout/order', at(orderBuyers, turn), { address: '1 Bench Street' })
+        ],
         // An order with the code that was used many times. Every order counts one use of the same code.
         discount: [
             turn => post('/cart', at(orderBuyers, turn), { productId: at(saleProductIds, turn), quantity: 1 }),

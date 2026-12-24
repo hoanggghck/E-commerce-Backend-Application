@@ -1,6 +1,5 @@
 'use strict'
 
-const { Types } = require('mongoose')
 const { BadRequestError, NotFoundError } = require('../core/error.response')
 const { withTransaction } = require('../helpers/transaction')
 const { order } = require('../models/order.model')
@@ -93,10 +92,9 @@ class CheckoutService {
 
         const newOrder = await withTransaction(async session => {
             const { cartId, checkoutOrder, shopOrders } = await CheckoutService.checkoutReview({ userId, discounts, session })
-            const orderId = new Types.ObjectId()
 
             for (const { productId, name, quantity } of shopOrders.flatMap(shop => shop.item_products)) {
-                const isReserved = await reserveStock({ productId, quantity, orderId, session })
+                const isReserved = await reserveStock({ productId, quantity, session })
                 if (!isReserved) throw new BadRequestError(`Not enough stock for ${name}`)
             }
             for (const { discountId } of shopOrders) {
@@ -105,7 +103,6 @@ class CheckoutService {
             if (!await completeCart({ cartId, session })) throw new BadRequestError('This cart was already ordered')
 
             const [created] = await order.create([{
-                _id: orderId,
                 order_userId: userId,
                 order_checkout: checkoutOrder,
                 order_shops: shopOrders,

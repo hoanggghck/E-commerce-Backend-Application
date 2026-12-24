@@ -52,7 +52,7 @@ Everything in `bench/` runs on `mongodb-memory-server`, never on the database in
 | ID | Item | Where | Needs | Status |
 |---|---|---|---|---|
 | P2-1 | `discount_users_used` gets one entry per use; checkout reads the whole array and counts in JavaScript. Move uses to a `DiscountUsage` collection with an index on `{ discountId, userId }`. Needs a migration script for existing codes | `src/models/discount.model.js`, `src/models/repositories/discount.repo.js`, `src/services/discount.service.js` | P0-3 | done |
-| P2-2 | `inven_reservations` gets one entry per order line and nothing reads it. Stop writing it. The order already records what was bought | `src/models/inventory.model.js`, `src/models/repositories/inventory.repo.js` | P0-3 | todo |
+| P2-2 | `inven_reservations` gets one entry per order line and nothing reads it. Stop writing it. The order already records what was bought | `src/models/inventory.model.js`, `src/models/repositories/inventory.repo.js` | P0-3 | done |
 | P2-3 | A comment locks its thread by writing to the Product document, which every checkout of that product also writes. The two transactions conflict and one starts over. Lock a document of its own per product thread | `src/services/comment.service.js` | P0-3 | todo |
 | P2-4 | Checkout sends two writes per order line, one after another. Send the stock updates as one `bulkWrite`, and take the Product write out of the transaction | `src/models/repositories/inventory.repo.js`, `src/services/checkout.service.js` | P0-3 | blocked: D1 |
 | P2-5 | A reply renumbers every later comment of the product. Measure again after P1-2; only if it is still slow, propose another storage model | `src/services/comment.service.js` | P1-2 | todo |
@@ -85,6 +85,21 @@ Do not start these because they are next. Start one when a result above shows th
 ## Results
 
 Newest first. One entry per finished item, written by `/optimize`.
+
+### P2-2 · done · 2026-12-24
+Claim: `inven_reservations` gets one entry per order line and nothing reads it.
+Time to take stock of one product, by how often it was ordered before. Middle of 50 updates, with and without the array in turns in one process:
+
+| Orders before | With the array | Without |
+|---|---|---|
+| 0 | 2.2 ms | 2.1 ms |
+| 1,000 | 3.0 ms | 2.7 ms |
+| 10,000 | 5.6 ms | 2.4 ms |
+| 50,000 | 23.9 ms | 2.8 ms |
+
+The new flow `hot`, 20 buyers ordering one product, shows neither a gain nor a loss: 4.7 / 11.3 orders per second, after / before per round from 0.20 to 6.00. The orders collide on the one stock document, and the waiting that follows covers everything else. The seed also starts with empty arrays.
+Changed: src/models/inventory.model.js, src/models/repositories/inventory.repo.js, src/services/checkout.service.js, bench/seed.js, bench/load.js (flow `hot`)
+Deploy notes: the arrays that are there stay, and still make their documents slow. After the deploy, in `mongosh`: `db.Inventories.updateMany({ inven_reservations: { $exists: true } }, { $unset: { inven_reservations: '' } })`. This deletes them for good. What was bought is in the orders.
 
 ### P2-1 · done · 2026-12-24
 Claim: `discount_users_used` gets one entry per use, and an order with a code reads the whole array and counts in JavaScript.
