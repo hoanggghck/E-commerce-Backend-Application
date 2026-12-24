@@ -4,7 +4,7 @@ const crypto = require('node:crypto')
 const JWT = require('jsonwebtoken')
 const asyncHandle = require('../helpers/asyncHandler')
 const { AuthFailureError } = require('../core/error.response')
-const { findUserID } = require('../services/keyToken.service')
+const { findPublicKey, findUserID } = require('../services/keyToken.service')
 
 const HEADER = {
     CLIENT_ID: 'x-client-id',
@@ -23,11 +23,11 @@ const createTokenPair = async (payload, publicKey, privateKey) => {
 
 const verifyJWT = (token, keySecret) => JWT.verify(token, keySecret)
 
-const findKeyStore = async (req) => {
+const findKeyStore = async (req, find) => {
     const userID = req.headers[HEADER.CLIENT_ID]
     if (!/^[0-9a-f]{24}$/i.test(userID)) throw new AuthFailureError('Invalid Request')
 
-    const keyStore = await findUserID(userID)
+    const keyStore = await find(userID)
     if (!keyStore) throw new AuthFailureError('Please log in again')
     return { userID, keyStore }
 }
@@ -39,7 +39,7 @@ const checkOwner = (decodeUser, userID) => {
 
 /** For every private route. Accepts the access token only. */
 const authentication = asyncHandle(async (req, res, next) => {
-    const { userID, keyStore } = await findKeyStore(req)
+    const { userID, keyStore } = await findKeyStore(req, findPublicKey)
     const accessToken = req.headers[HEADER.AUTHORIZATION]?.replace(/^Bearer /i, '')
     if (!accessToken) throw new AuthFailureError('Invalid Request')
 
@@ -50,7 +50,7 @@ const authentication = asyncHandle(async (req, res, next) => {
 
 /** Only for the route that trades a refresh token for a new pair. */
 const authenticationRefresh = asyncHandle(async (req, res, next) => {
-    const { userID, keyStore } = await findKeyStore(req)
+    const { userID, keyStore } = await findKeyStore(req, findUserID)
     const refreshToken = req.headers[HEADER.REFRESHTOKEN]
     if (!refreshToken) throw new AuthFailureError('Invalid Request')
 

@@ -38,7 +38,7 @@ Everything in `bench/` runs on `mongodb-memory-server`, never on the database in
 
 | ID | Item | Where | Needs | Status |
 |---|---|---|---|---|
-| P1-1 | `Keys.user` has no index, and `authentication` looks it up on every private request. Add a unique index. On the access-token path use `.lean()` and select `publicKey` only; the refresh path keeps the full document. Deploy note: find duplicate `user` values before the unique index can build | `src/models/keyToken.model.js`, `src/services/keyToken.service.js`, `src/auth/authUtils.js` | P0-2 | todo |
+| P1-1 | `Keys.user` has no index, and `authentication` looks it up on every private request. Add a unique index. On the access-token path use `.lean()` and select `publicKey` only; the refresh path keeps the full document. Deploy note: find duplicate `user` values before the unique index can build | `src/models/keyToken.model.js`, `src/services/keyToken.service.js`, `src/auth/authUtils.js` | P0-2 | done |
 | P1-2 | Comments have no index. Add `{ comment_productId: 1, comment_left: 1 }` and `{ comment_productId: 1, comment_right: 1 }` | `src/models/comment.model.js` | P0-2 | todo |
 | P1-3 | Product lists. Add `{ product_shop: 1, isPublish: 1, updatedAt: -1 }` and `{ isPublish: 1, _id: -1 }`, remove the two single boolean indexes. The draft list filters on `isDraft`; `isDraft` is always the opposite of `isPublish` (both are set together in `setPublished`), so let explain decide between filtering on `isPublish: false` and a second index. Deploy note: drop the old indexes | `src/models/product.model.js`, `src/models/repositories/product.repo.js` | P0-2 | todo |
 | P1-4 | Order history and notifications sort by `_id` behind an index on the account only. Replace with `{ order_userId: 1, _id: -1 }` and `{ noti_receiveId: 1, _id: -1 }` | `src/models/order.model.js`, `src/models/notification.model.js` | P0-2 | todo |
@@ -85,6 +85,20 @@ Do not start these because they are next. Start one when a result above shows th
 ## Results
 
 Newest first. One entry per finished item, written by `/optimize`.
+
+### P1-1 · done · 2026-12-24
+Claim: `Keys.user` has no index, and every private request looks it up and loads the whole key store.
+Before: COLLSCAN, 1,201 documents examined for 1 returned. The write of a login and of a sign-up scanned the same 1,201.
+After: EXPRESS_IXSCAN { user: 1 }, 1 key and 1 document examined for 1 returned. The write of a login reads 1 document, that of a sign-up none. No other plan of `bench/explain.js` changed.
+The access-token path now reads `_id` and `publicKey` only, with `.lean()`. The refresh path still loads the full document.
+Requests per second of `node bench/load.js cart`, two runs each: 203 and 111 before, 39 and 203 after, no errors. Other programs used 36%, 100%, 62% and 99% of the processor before those runs, so **this shows neither a gain nor a loss**. The item is judged on the plans alone.
+Two logins of one account at the same moment, after a log-out, could store two key stores. The index allows one, and `createKeyToken` tries again when another login was first. A new test sends 10 logins at once: all get 200 and one key store is left.
+Changed: src/models/keyToken.model.js, src/services/keyToken.service.js, src/auth/authUtils.js, bench/explain.js (a case for the new lookup), test/access.test.js (one test added, none edited)
+Deploy notes: **the server does not start while an account has two key stores**, because the unique index cannot build. Before the deploy, in `mongosh` on the live database (the collection is called `Key`):
+
+1. Find duplicates: `db.Key.aggregate([{ $group: { _id: '$user', count: { $sum: 1 } } }, { $match: { count: { $gt: 1 } } }])`
+2. If there are any, remove them. Those accounts have to log in again: `db.Key.aggregate([{ $group: { _id: '$user', count: { $sum: 1 } } }, { $match: { count: { $gt: 1 } } }]).forEach(({ _id }) => db.Key.deleteMany({ user: _id }))`
+3. Build the index right away, so that no new duplicate appears before the deploy: `db.Key.createIndex({ user: 1 }, { unique: true })`
 
 ### P0-3 · done · 2026-12-24
 Claim: nothing shows how many requests the API answers, or how long one takes.

@@ -62,6 +62,7 @@ const casesOf = ({
     const content = 'A comment'
     return [
         ['apiKey.findByID', () => findByID(apiKey)],
+        ['keyToken.findPublicKey', () => KeyTokenService.findPublicKey(heavyBuyer.id)],
         ['keyToken.findUserID', () => KeyTokenService.findUserID(heavyBuyer.id)],
         ['access.logIn', () => AccessService.logIn({ email: heavyBuyer.email, password })],
         ['access.signUp', () => AccessService.signUp({ name: 'New', email: 'new@bench.example', password })],

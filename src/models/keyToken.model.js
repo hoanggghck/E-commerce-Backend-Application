@@ -31,5 +31,7 @@ const keyTokenSchema = new Schema({
     collection: DOCUMENT_NAME,
     timestamps: true
 })
+// One key store per account. Every private request looks it up.
+keyTokenSchema.index({ user: 1 }, { unique: true })
 
 module.exports = model(COLLECTION_NAME, keyTokenSchema)

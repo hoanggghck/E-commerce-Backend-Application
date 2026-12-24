@@ -4,6 +4,7 @@ const assert = require('node:assert/strict')
 const { describe, it } = require('node:test')
 const request = require('supertest')
 const { app, useDatabase, call, signUp } = require('./helper')
+const keyTokenModel = require('../src/models/keyToken.model')
 
 const refresh = (shop, token = shop.refreshToken) =>
     call('post', '/shop/handlerefreshtoken', { headers: { 'x-client-id': shop.id, refreshtoken: token } })
@@ -80,6 +81,15 @@ describe('access', () => {
         const shop = await signUp()
         assert.equal((await call('post', '/shop/logout', { shop })).status, 200)
         assert.equal((await call('get', '/cart/get-list', { shop })).status, 401)
+    })
+
+    it('keeps one key store when an account logs in many times at once', async () => {
+        const shop = await signUp()
+        await call('post', '/shop/logout', { shop })
+        const body = { email: shop.email, password: 'password-1' }
+        const logins = await Promise.all(Array.from({ length: 10 }, () => call('post', '/shop/login', { body })))
+        assert.deepEqual(logins.map(({ status }) => status), Array(10).fill(200))
+        assert.equal(await keyTokenModel.countDocuments({ user: shop.id }), 1)
     })
 
     it('needs a login to upload, and accepts images only', async () => {
