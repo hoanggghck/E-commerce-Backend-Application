@@ -42,7 +42,7 @@ Everything in `bench/` runs on `mongodb-memory-server`, never on the database in
 | P1-2 | Comments have no index. Add `{ comment_productId: 1, comment_left: 1 }` and `{ comment_productId: 1, comment_right: 1 }` | `src/models/comment.model.js` | P0-2 | done |
 | P1-3 | Product lists. Add `{ product_shop: 1, isPublish: 1, updatedAt: -1 }` and `{ isPublish: 1, _id: -1 }`, remove the two single boolean indexes. The draft list filters on `isDraft`; `isDraft` is always the opposite of `isPublish` (both are set together in `setPublished`), so let explain decide between filtering on `isPublish: false` and a second index. Deploy note: drop the old indexes | `src/models/product.model.js`, `src/models/repositories/product.repo.js` | P0-2 | done |
 | P1-4 | Order history and notifications sort by `_id` behind an index on the account only. Replace with `{ order_userId: 1, _id: -1 }` and `{ noti_receiveId: 1, _id: -1 }` | `src/models/order.model.js`, `src/models/notification.model.js` | P0-2 | done |
-| P1-5 | The API key is read from MongoDB on every request. Keep it in the process for 60 seconds. A revoked key then works for up to 60 seconds more | `src/auth/checkAuth.js`, `src/services/apiKey.service.js` | P0-3 | todo |
+| P1-5 | The API key is read from MongoDB on every request. Keep it in the process for 60 seconds. A revoked key then works for up to 60 seconds more | `src/auth/checkAuth.js`, `src/services/apiKey.service.js` | P0-3 | done |
 | P1-6 | The public product list and search return whole documents. Select the fields of D5 | `src/models/repositories/product.repo.js`, `README.md` | P0-3 | blocked: D5 |
 | P1-7 | Search filters `isPublish` after the text match. Rebuild the text index as `{ isPublish: 1, product_name: 'text', product_description: 'text' }` | `src/models/product.model.js` | P0-2 | blocked: D4 |
 | P1-8 | The products a discount code works for are one shop's published products, sorted by `_id`. That walks the `_id` index: 11,000 examined for 50 returned (P0-2). No index of P1-3 serves both this filter and this sort. Explain it again after P1-3; if it still reads much more than it returns, add `{ product_shop: 1, isPublish: 1, _id: -1 }` | `src/models/product.model.js`, `src/services/discount.service.js` | P1-3 | done |
@@ -85,6 +85,21 @@ Do not start these because they are next. Start one when a result above shows th
 ## Results
 
 Newest first. One entry per finished item, written by `/optimize`.
+
+### P1-5 · done · 2026-12-24
+Claim: the API key is read from MongoDB on every request.
+How it was measured: the old and the new code run next to each other, each with a seeded database of its own, and get the flows of `bench/load.js` in turns. Rounds next to each other meet the same machine, so their ratio is steadier than two runs one after another. 7 rounds of 1.5 s.
+
+| Flow | Requests per second, before / after | p50 ms | p97.5 ms | After / before, per round |
+|---|---|---|---|---|
+| `detail` | 1,093 / 1,867 | 16.1 / 9.4 | 30.1 / 16.7 | 1.49 to 1.86 |
+| `cart` | 420 / 473 | 43.5 / 38.1 | 90.2 / 87.3 | 0.95 to 1.55, middle 1.17 |
+
+No errors. The gain on `detail` is in every round. On `cart`, which sends more queries of its own, it is partly within the noise.
+A key that exists is kept in the process for 60 seconds. A key that does not exist is not kept, so made-up keys cannot fill the memory; they still cost a query each.
+**A key that was taken back works for up to 60 seconds more.** A new test checks that it is refused after that.
+Changed: src/services/apiKey.service.js, src/auth/checkAuth.js, test/access.test.js (one test added, none edited), .claude/rules/auth.md
+Deploy notes: none. To refuse a key at once, take it back and restart the process.
 
 ### P1-4 · done · 2026-12-24
 Claim: order history and notifications sort by `_id` behind an index on the account only.
