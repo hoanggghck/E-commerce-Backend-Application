@@ -17,6 +17,9 @@ const commentSchema = new Schema({
     timestamps: true,
     collection: COLLECTION_NAME
 })
+// A thread is read in the order of its left numbers. A new comment looks for the highest right number.
+commentSchema.index({ comment_productId: 1, comment_left: 1 })
+commentSchema.index({ comment_productId: 1, comment_right: 1 })
 
 module.exports = {
     comment: model(DOCUMENT_NAME, commentSchema)
