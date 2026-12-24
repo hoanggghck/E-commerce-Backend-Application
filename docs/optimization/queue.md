@@ -1,0 +1,105 @@
+# Optimization queue
+
+The state of the performance work. The `/optimize` skill reads this file, works on one item, and writes the result back. Edit it by hand whenever you like.
+
+**Source:** reading the code on 2026-12-24 at commit `9890451`. Nothing here has been measured yet, so every item is a claim to confirm. Indexes created by hand in a live database are not visible from the code.
+
+**Status values**
+
+| Status | Meaning |
+|---|---|
+| `todo` | Ready once everything in **Needs** is `done` |
+| `blocked: Dn` | Waits for the owner's answer to decision Dn |
+| `done` | Changed, tested, measured. Numbers are under Results |
+| `no-gain` | Measured, did not help, reverted. Numbers are under Results |
+| `dropped` | The claim is no longer true in the code. Reason is under Results |
+
+## Decisions
+
+| ID | Question | Recommendation | Answer |
+|---|---|---|---|
+| D1 | Stock lives in both `Inventory.inven_stock` and `Product.product_quantity`, and checkout writes both inside the transaction. Keep both, or make Inventory the only one checkout writes? | Keep the field on Product, update it after the commit. The product API then shows stock a moment late, and `test/checkout.test.js` line 76 has to change. | |
+| D2 | Cache the key store of a session in the process? Log-out would then take effect only when the cache entry expires. | Not yet. Do P1-1 first and measure. | |
+| D3 | How long are notifications kept? Today they are kept forever. | 90 days. | |
+| D4 | Putting `isPublish` in front of the text index means dropping the old index and building a new one. Search fails while it builds. Accept that window? | Yes, in a quiet hour. | |
+| D5 | Which fields does the public product list return? Today it returns whole documents. Fewer fields is a change clients can see. | `product_name`, `product_thumb`, `product_price`, `product_rating`, `product_shop`, `product_slug`. | |
+
+## P0: baseline
+
+Everything in `bench/` runs on `mongodb-memory-server`, never on the database in `.env`.
+
+| ID | Item | Where | Needs | Status |
+|---|---|---|---|---|
+| P0-1 | Seed script: 100k products over 200 shops, one product with 10k comments, one discount code with 50k uses, 50k orders and notifications for one account | `bench/seed.js` | | done |
+| P0-2 | Explain script: runs each repository query on seeded data with `explain('executionStats')` and prints stage, keys examined, documents examined, returned | `bench/explain.js` | P0-1 | todo |
+| P0-3 | Load script for five flows: product list, product detail, search, add to cart, place order. Prints requests per second, p50, p97.5, p99 and errors. Needs `autocannon` as a dev dependency (hard rule 4: ask) | `bench/load.js` | P0-1 | todo |
+
+## P1: indexes and the path of every request
+
+| ID | Item | Where | Needs | Status |
+|---|---|---|---|---|
+| P1-1 | `Keys.user` has no index, and `authentication` looks it up on every private request. Add a unique index. On the access-token path use `.lean()` and select `publicKey` only; the refresh path keeps the full document. Deploy note: find duplicate `user` values before the unique index can build | `src/models/keyToken.model.js`, `src/services/keyToken.service.js`, `src/auth/authUtils.js` | P0-2 | todo |
+| P1-2 | Comments have no index. Add `{ comment_productId: 1, comment_left: 1 }` and `{ comment_productId: 1, comment_right: 1 }` | `src/models/comment.model.js` | P0-2 | todo |
+| P1-3 | Product lists. Add `{ product_shop: 1, isPublish: 1, updatedAt: -1 }` and `{ isPublish: 1, _id: -1 }`, remove the two single boolean indexes. The draft list filters on `isDraft`; `isDraft` is always the opposite of `isPublish` (both are set together in `setPublished`), so let explain decide between filtering on `isPublish: false` and a second index. Deploy note: drop the old indexes | `src/models/product.model.js`, `src/models/repositories/product.repo.js` | P0-2 | todo |
+| P1-4 | Order history and notifications sort by `_id` behind an index on the account only. Replace with `{ order_userId: 1, _id: -1 }` and `{ noti_receiveId: 1, _id: -1 }` | `src/models/order.model.js`, `src/models/notification.model.js` | P0-2 | todo |
+| P1-5 | The API key is read from MongoDB on every request. Keep it in the process for 60 seconds. A revoked key then works for up to 60 seconds more | `src/auth/checkAuth.js`, `src/services/apiKey.service.js` | P0-3 | todo |
+| P1-6 | The public product list and search return whole documents. Select the fields of D5 | `src/models/repositories/product.repo.js`, `README.md` | P0-3 | blocked: D5 |
+| P1-7 | Search filters `isPublish` after the text match. Rebuild the text index as `{ isPublish: 1, product_name: 'text', product_description: 'text' }` | `src/models/product.model.js` | P0-2 | blocked: D4 |
+
+## P2: documents that grow and writes that collide
+
+| ID | Item | Where | Needs | Status |
+|---|---|---|---|---|
+| P2-1 | `discount_users_used` gets one entry per use; checkout reads the whole array and counts in JavaScript. Move uses to a `DiscountUsage` collection with an index on `{ discountId, userId }`. Needs a migration script for existing codes | `src/models/discount.model.js`, `src/models/repositories/discount.repo.js`, `src/services/discount.service.js` | P0-3 | todo |
+| P2-2 | `inven_reservations` gets one entry per order line and nothing reads it. Stop writing it. The order already records what was bought | `src/models/inventory.model.js`, `src/models/repositories/inventory.repo.js` | P0-3 | todo |
+| P2-3 | A comment locks its thread by writing to the Product document, which every checkout of that product also writes. The two transactions conflict and one starts over. Lock a document of its own per product thread | `src/services/comment.service.js` | P0-3 | todo |
+| P2-4 | Checkout sends two writes per order line, one after another. Send the stock updates as one `bulkWrite`, and take the Product write out of the transaction | `src/models/repositories/inventory.repo.js`, `src/services/checkout.service.js` | P0-3 | blocked: D1 |
+| P2-5 | A reply renumbers every later comment of the product. Measure again after P1-2; only if it is still slow, propose another storage model | `src/services/comment.service.js` | P1-2 | todo |
+| P2-6 | Notifications are kept forever. Add a TTL index on `createdAt` | `src/models/notification.model.js` | | blocked: D3 |
+
+## P3: runtime and deploy
+
+These have no benchmark. The proof is the check named in the item.
+
+| ID | Item | Where | Needs | Status |
+|---|---|---|---|---|
+| P3-1 | One process uses one core. Add a PM2 file with cluster mode, and reload instead of restart so a deploy drops no request. Proof: the PM2 process list on the server, checked by the owner | `ecosystem.config.js`, `.github/workflows/node.js.yml` | | todo |
+| P3-2 | A push to `main` deploys without running a test. Add a test job in front (`npm test` runs lint first, so it gates both), and install with `npm ci --omit=dev` on the server. Proof: a failing test stops the deploy | `.github/workflows/node.js.yml` | | todo |
+| P3-3 | `amqplib`, `kafkajs` and `redis` are used only by experiments or dead files; `crypto-js` is used nowhere. Move the first three to dev dependencies, remove the last. Proof: `npm test` passes after `npm ci --omit=dev` | `package.json` | | todo |
+| P3-4 | Nginx notes: an upstream with keep-alive, gzip at Nginx, a request limit on login and sign-up. Documentation only; the server is outside the repo | `docs/nginx.command.md` | | todo |
+| P3-5 | Indexes are built when the server starts. Move the build to a deploy step and turn `autoIndex` off in production | `src/dbs/init.mongodb.js`, `scripts/` | P1-1, P1-2, P1-3, P1-4 | todo |
+| P3-6 | `morgan('dev')` writes coloured lines in production. Write one JSON line per request there | `src/app.js` | | todo |
+
+## P4: only when a number asks for it
+
+Do not start these because they are next. Start one when a result above shows the need.
+
+| ID | Item | Needs | Status |
+|---|---|---|---|
+| P4-1 | Redis cache for product detail and, with D2, the key store | P1-1, D2 | todo |
+| P4-2 | Paging by last seen `_id` instead of `skip` for the public lists | P1-3 | todo |
+| P4-3 | Notifications through RabbitMQ instead of a write that is not awaited | | todo |
+| P4-4 | Uploads straight from the client to S3 with a presigned link | | todo |
+
+## Results
+
+Newest first. One entry per finished item, written by `/optimize`.
+
+### P0-1 · done · 2026-12-24
+Claim: there is no seeded data to measure on.
+Before: no `bench/` folder.
+After: `node bench/seed.js` fills a MongoDB in memory in 13.7 s (one run) and prints counts read back from the database: 100,000 products (90,000 published, 10,000 drafts) over 200 shops, 500 each, with their 100,000 attribute documents and inventories; 10,000 comments on one product (2,000 top comments with 4 replies each); one discount code with 50,000 uses; 50,000 orders and 50,000 notifications for one account.
+Beyond the item: 1,000 buyer accounts, and 50,000 more orders and notifications spread over them (50 each), stored in turns with those of the heavy buyer. Alone in the collection, the heavy buyer's history could be read by walking `_id`, and P1-4 would measure nothing. Every account has a key store (1,201 in all) and an access token, so P1-1 has a collection to scan and P0-3 can call private routes.
+The data is the same on every run: values come from the position of the document, not from chance. Only the ids and the tokens differ.
+Other scripts call `startSeededDatabase()`, which answers with the API key, accounts with tokens, the hot product, the discount code and `stop()`. The data is not kept between runs; each script seeds again.
+Changed: bench/seed.js
+Deploy notes: none.
+
+<!--
+### P1-2 · done · 2026-12-30
+Claim: top-level comments of a product are read with a collection scan.
+Before: COLLSCAN, 10,000 examined for 50 returned.
+After: IXSCAN { comment_productId: 1, comment_left: 1 }, 50 examined for 50 returned.
+Changed: src/models/comment.model.js
+Deploy notes: none.
+-->
