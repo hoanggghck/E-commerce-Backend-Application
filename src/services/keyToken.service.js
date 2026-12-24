@@ -4,12 +4,18 @@ const keyTokenModel = require('../models/keyToken.model')
 
 class KeyTokenService {
     /** A new login replaces the old keys, which signs out every earlier session. */
-    static createKeyToken = async ({ userID, publicKey, privateKey, refreshToken }) => {
-        return await keyTokenModel.findOneAndUpdate(
-            { user: userID },
-            { publicKey, privateKey, refreshTokensUsed: [], refreshToken },
-            { upsert: true, returnDocument: 'after', runValidators: true }
-        )
+    static createKeyToken = async ({ userID, publicKey, privateKey, refreshToken, retries = 5 }) => {
+        try {
+            return await keyTokenModel.findOneAndUpdate(
+                { user: userID },
+                { publicKey, privateKey, refreshTokensUsed: [], refreshToken },
+                { upsert: true, returnDocument: 'after', runValidators: true }
+            )
+        } catch (error) {
+            // Another login of this account stored its keys in the meantime
+            if (error.code !== 11000 || !retries) throw error
+            return await KeyTokenService.createKeyToken({ userID, publicKey, privateKey, refreshToken, retries: retries - 1 })
+        }
     }
 
     /** Swaps the refresh token. Returns null when another request already used it. */
@@ -19,6 +25,11 @@ class KeyTokenService {
             { $set: { refreshToken: newToken }, $addToSet: { refreshTokensUsed: oldToken } },
             { returnDocument: 'after' }
         )
+    }
+
+    /** What an access token is checked with. The rest of the key store stays in the database. */
+    static findPublicKey = async (userID) => {
+        return await keyTokenModel.findOne({ user: userID }).select('publicKey').lean()
     }
 
     static findUserID = async (userID) => {
