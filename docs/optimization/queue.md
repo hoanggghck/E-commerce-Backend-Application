@@ -53,7 +53,7 @@ Everything in `bench/` runs on `mongodb-memory-server`, never on the database in
 |---|---|---|---|---|
 | P2-1 | `discount_users_used` gets one entry per use; checkout reads the whole array and counts in JavaScript. Move uses to a `DiscountUsage` collection with an index on `{ discountId, userId }`. Needs a migration script for existing codes | `src/models/discount.model.js`, `src/models/repositories/discount.repo.js`, `src/services/discount.service.js` | P0-3 | done |
 | P2-2 | `inven_reservations` gets one entry per order line and nothing reads it. Stop writing it. The order already records what was bought | `src/models/inventory.model.js`, `src/models/repositories/inventory.repo.js` | P0-3 | done |
-| P2-3 | A comment locks its thread by writing to the Product document, which every checkout of that product also writes. The two transactions conflict and one starts over. Lock a document of its own per product thread | `src/services/comment.service.js` | P0-3 | todo |
+| P2-3 | A comment locks its thread by writing to the Product document, which every checkout of that product also writes. The two transactions conflict and one starts over. Lock a document of its own per product thread | `src/services/comment.service.js` | P0-3 | dropped |
 | P2-4 | Checkout sends two writes per order line, one after another. Send the stock updates as one `bulkWrite`, and take the Product write out of the transaction | `src/models/repositories/inventory.repo.js`, `src/services/checkout.service.js` | P0-3 | done |
 | P2-5 | A reply renumbers every later comment of the product. Measure again after P1-2; only if it is still slow, propose another storage model | `src/services/comment.service.js` | P1-2 | todo |
 | P2-6 | Notifications are kept forever. Add a TTL index on `createdAt` | `src/models/notification.model.js` | | blocked: D3 |
@@ -85,6 +85,11 @@ Do not start these because they are next. Start one when a result above shows th
 ## Results
 
 Newest first. One entry per finished item, written by `/optimize`.
+
+### P2-3 · dropped · 2026-12-24
+Claim: a comment and a checkout of the same product both write the Product document in a transaction, so one starts over.
+Found: no longer true since P2-4. The transaction of a checkout only reads the product. The quantity is written after the commit, outside a transaction, and nobody waits for it: while a comment holds the product, that write waits and the order was answered already.
+Comments on one product still wait for each other. That is what the lock is for.
 
 ### P2-4 · done · 2026-12-24
 Claim: checkout sends two writes per order line, one after another, inside the transaction.
