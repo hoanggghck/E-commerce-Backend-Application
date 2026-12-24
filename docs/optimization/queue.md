@@ -71,7 +71,7 @@ These have no benchmark. The proof is the check named in the item.
 | P3-3 | `amqplib`, `kafkajs` and `redis` are used only by experiments or dead files; `crypto-js` is used nowhere. Move the first three to dev dependencies, remove the last. Proof: `npm test` passes after `npm ci --omit=dev` | `package.json` | | done |
 | P3-4 | Nginx notes: an upstream with keep-alive, gzip at Nginx, a request limit on login and sign-up. Documentation only; the server is outside the repo | `docs/nginx.command.md` | | done |
 | P3-5 | Indexes are built when the server starts. Move the build to a deploy step and turn `autoIndex` off in production | `src/dbs/init.mongodb.js`, `scripts/` | P1-1, P1-2, P1-3, P1-4 | todo |
-| P3-6 | `morgan('dev')` writes coloured lines in production. Write one JSON line per request there | `src/app.js` | | todo |
+| P3-6 | `morgan('dev')` writes coloured lines in production. Write one JSON line per request there | `src/app.js` | | done |
 
 ## P4: only when a number asks for it
 
@@ -87,6 +87,13 @@ Do not start these because they are next. Start one when a result above shows th
 ## Results
 
 Newest first. One entry per finished item, written by `/optimize`.
+
+### P3-6 · done · 2026-12-24
+Claim: `morgan('dev')` writes coloured lines in production.
+After: with `NODE_ENV=production`, one line of JSON per request: `{"time":"2026-12-24T05:23:22.804Z","method":"GET","path":"/v1/api/product/get","status":403,"ms":0.933}`. Everywhere else the coloured line stays, and the tests log nothing.
+Checked by starting the API in production mode against a database in memory. The query string is left out. `ms` and `status` are `null` when a client hangs up before the answer.
+Changed: src/app.js
+Deploy notes: it only works when the server runs with `NODE_ENV=production`. Whether it does is not visible from the repo; P3-1 sets it.
 
 ### P3-4 · done · 2026-12-24
 After: `docs/nginx.command.md` has a section with an upstream that keeps connections open, gzip at Nginx, a limit of ten tries a minute on login and sign-up, and room for the images of 5 MB the API accepts.
