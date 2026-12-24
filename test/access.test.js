@@ -4,7 +4,9 @@ const assert = require('node:assert/strict')
 const { describe, it } = require('node:test')
 const request = require('supertest')
 const { app, useDatabase, call, signUp } = require('./helper')
+const apiKeyModel = require('../src/models/apiKey.model')
 const keyTokenModel = require('../src/models/keyToken.model')
+const { createApiKey } = require('../src/services/apiKey.service')
 
 const refresh = (shop, token = shop.refreshToken) =>
     call('post', '/shop/handlerefreshtoken', { headers: { 'x-client-id': shop.id, refreshtoken: token } })
@@ -19,6 +21,15 @@ describe('access', () => {
     it('refuses the API without a valid key', async () => {
         assert.equal((await request(app).get('/v1/api/product/get')).status, 403)
         assert.equal((await request(app).get('/v1/api/product/get').set('x-api-key', 'nope')).status, 403)
+    })
+
+    it('refuses an API key that was taken back, a minute later at the latest', async (t) => {
+        const { key } = await createApiKey()
+        const status = async () => (await call('get', '/product/get', { headers: { 'x-api-key': key } })).status
+        assert.equal(await status(), 200)
+        await apiKeyModel.updateOne({ key }, { status: false })
+        t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 60 * 1000 })
+        assert.equal(await status(), 403)
     })
 
     it('answers 404 for an unknown route', async () => {

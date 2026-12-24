@@ -2,7 +2,7 @@
 
 const asyncHandle = require('../helpers/asyncHandler')
 const { ForbiddenError } = require('../core/error.response')
-const { findByID } = require('../services/apiKey.service')
+const { findKeptByID } = require('../services/apiKey.service')
 
 const HEADER = {
     API_KEY: 'x-api-key'
@@ -10,7 +10,7 @@ const HEADER = {
 
 const apiKey = asyncHandle(async (req, res, next) => {
     const key = req.headers[HEADER.API_KEY]?.toString()
-    const objKey = key && await findByID(key)
+    const objKey = key && await findKeptByID(key)
     if (!objKey) throw new ForbiddenError('Invalid API key')
 
     req.objKey = objKey
