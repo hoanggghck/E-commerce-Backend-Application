@@ -6,12 +6,12 @@ One row per decision, true today. When a decision changes, rewrite its row; git 
 
 | Decision | From | Why | Not chosen | A new fact would be |
 |---|---|---|---|---|
-| `Inventories` decides what can be sold. The quantity on a product is a copy, written after the order is committed | D1, P2-4 | The transaction of an order no longer writes the product, which comments write too | Writing both in the transaction | A client needs the shown quantity to be exact |
+| `Inventories` decides what can be sold. The quantity on a product is a copy, written after the order is committed | D1, P2-4 | The transaction of an order has one write less for every product in it | Writing both in the transaction | A client needs the shown quantity to be exact |
 | A use of a discount code is a document in `DiscountUsages`, and the code keeps a counter | P2-1 | With 50,000 uses in an array, 20 buyers at once finished no order in most rounds | An array on the code | |
 | The inventory stores no reservations | P2-2 | Nothing read them, and they slowed down every order. The order says what was bought | An array on the inventory | Stock has to be held before an order is placed |
 | The public product list and the search answer with seven fields | D5, P1-6 | Whole documents made the list about half as fast | Whole documents | A client needs one more field in a list |
 | An API key is kept in the process for 60 seconds, so a revoked key works that much longer | P1-5 | It was a query on every request | A query per request | A key must stop at once |
 | Notifications are removed after 90 days | D3, P2-6 | The collection grew forever | Keeping them | |
 | Drafts are found with `isPublish: false`. `isDraft` has no index | P1-3 | The two flags are always set together, and one index serves both lists | A second index | The flags are no longer opposites |
-| Comments keep both indexes, although a reply early in a long thread got slower | P1-2 | Every read of a thread got faster | No indexes | P2-7 stores threads another way |
+| A comment stores its path, `comment_path`, and the answers no longer have `comment_left` and `comment_right` | D6, P2-7 | A reply to an early thread renumbered every later comment of the product: 934 ms on 10,000 comments, now 8 ms | A left and a right number (nested set) | |
 | Redis, RabbitMQ and Kafka are not part of the API | P4 | Production would need them to run, and no number asks for them yet | | A measurement shows the need |
