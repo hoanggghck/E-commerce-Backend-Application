@@ -24,7 +24,7 @@ The state of the performance work. The `/optimize` skill reads this file, works 
 | D4 | Putting `isPublish` in front of the text index means dropping the old index and building a new one. Search fails while it builds. Accept that window? | Yes, in a quiet hour. | Yes, in a quiet hour, 2026-12-24 |
 | D5 | Which fields does the public product list return? Today it returns whole documents. Fewer fields is a change clients can see. | `product_name`, `product_thumb`, `product_price`, `product_rating`, `product_shop`, `product_slug`. | As recommended, 2026-12-24 |
 | D6 | Store the path of a comment instead of its left and right number (P2-5)? `comment_left` and `comment_right` would no longer be in the answers. | Yes, if no client reads the two numbers, and once products have thousands of comments. Until then the renumbering is short. | Yes, drop the two numbers. No client reads them (2026-12-25) |
-| D7 | How does the live process get its settings (a `.env` file, and where, or the memory of PM2), and does it run with `NODE_ENV=production`? P3-1 starts the process anew and P3-5 needs the database address in the deploy. `actions/checkout` removes a `.env` file inside the folder it checks out. | Settings in a file outside the checkout, read by `ecosystem.config.js`. | |
+| D7 | How does the live process get its settings (a `.env` file, and where, or the memory of PM2), and does it run with `NODE_ENV=production`? P3-1 starts the process anew and P3-5 needs the database address in the deploy. `actions/checkout` removes a `.env` file inside the folder it checks out. | Settings in a file outside the checkout, read by `ecosystem.config.js`. | From a `.env` (2026-12-25). The deploy keeps it outside the checkout and sets `NODE_ENV` itself |
 
 ## P0: baseline
 
@@ -67,23 +67,24 @@ These have no benchmark. The proof is the check named in the item.
 
 | ID | Item | Where | Needs | Status |
 |---|---|---|---|---|
-| P3-1 | One process uses one core. Add a PM2 file with cluster mode, and reload instead of restart so a deploy drops no request. Proof: the PM2 process list on the server, checked by the owner | `ecosystem.config.js`, `.github/workflows/node.js.yml` | | blocked: D7 |
+| P3-1 | One process uses one core. Add a PM2 file with cluster mode, and reload instead of restart so a deploy drops no request. Proof: the PM2 process list on the server, checked by the owner | `ecosystem.config.js`, `.github/workflows/node.js.yml` | | done |
 | P3-2 | A push to `main` deploys without running a test. Add a test job in front (`npm test` runs lint first, so it gates both), and install with `npm ci --omit=dev` on the server. Proof: a failing test stops the deploy | `.github/workflows/node.js.yml` | | done |
 | P3-3 | `amqplib`, `kafkajs` and `redis` are used only by experiments or dead files; `crypto-js` is used nowhere. Move the first three to dev dependencies, remove the last. Proof: `npm test` passes after `npm ci --omit=dev` | `package.json` | | done |
 | P3-4 | Nginx notes: an upstream with keep-alive, gzip at Nginx, a request limit on login and sign-up. Documentation only; the server is outside the repo | `docs/nginx.command.md` | | done |
-| P3-5 | Indexes are built when the server starts. Move the build to a deploy step and turn `autoIndex` off in production | `src/dbs/init.mongodb.js`, `scripts/` | P1-1, P1-2, P1-3, P1-4 | blocked: D7 |
+| P3-5 | Indexes are built when the server starts. Move the build to a deploy step and turn `autoIndex` off in production | `src/dbs/init.mongodb.js`, `scripts/` | P1-1, P1-2, P1-3, P1-4 | done |
 | P3-6 | `morgan('dev')` writes coloured lines in production. Write one JSON line per request there | `src/app.js` | | done |
 
 ## Deploy order
 
-For the first deploy after 2026-12-24, which brings P1-1 to P3-6 at once, and P2-7. Rehearsed on a database in memory that the code of commit `9890451` had created, except for P1-7 and P2-7, which were tried on their own. The commands are under the item in Results.
+For the first deploy after 2026-12-24, which brings all finished items at once. Rehearsed on a database in memory that the code of commit `9890451` had created, except for P1-7, P2-7, P3-1 and P3-5, which were tried on their own. The commands are under the item in Results.
 
-1. Before the deploy: find and remove double key stores, and build the unique index (P1-1). Without this the server may not start.
-2. Before the deploy, in a quiet hour: swap the text index (P1-7). **Without this the server does not start.**
-3. Know what the deploy deletes: every notification older than 90 days (P2-6).
-4. Deploy, then ask `/check` for an answer. The first start takes longer, because it builds the new indexes.
-5. `npm run move-discount-uses` (P2-1) and `npm run add-comment-paths` (P2-7) on the server. No way back to the older code after this.
-6. Drop the six indexes nobody uses any more (P1-3, P1-4, P2-7) and remove the old reservations (P2-2).
+1. Before the deploy, on the server: the settings in `~/shopgoldz.env`, and a PM2 on Node.js 20 or newer (P3-1).
+2. Before the deploy: find and remove double key stores, and build the unique index (P1-1). Without this the deploy may stop at the step for the indexes.
+3. Before the deploy, in a quiet hour: swap the text index (P1-7). Without this the deploy stops at the step for the indexes.
+4. Know what the deploy deletes: every notification older than 90 days (P2-6).
+5. Deploy. It builds the new indexes, starts one process per core and asks `/check` for an answer.
+6. `npm run move-discount-uses` (P2-1) and `npm run add-comment-paths` (P2-7) on the server. No way back to the older code after this.
+7. Drop the six indexes nobody uses any more (P1-3, P1-4, P2-7) and remove the old reservations (P2-2).
 
 ## P4: only when a number asks for it
 
@@ -99,6 +100,38 @@ Do not start these because they are next. Start one when a result above shows th
 ## Results
 
 Newest first. One entry per finished item, written by `/optimize`.
+
+### P3-5 · done · 2026-12-25
+Claim: indexes are built when the server starts.
+Measured on the seeded data in memory, three rounds, 29 indexes: 3.1 to 4.3 s when they have to be built, 4 to 10 ms when they are there.
+After: the deploy builds them in a step of its own, before it touches the server. On a machine of GitHub, with an old text index in the way as in P1-7, that step failed with the message of MongoDB, and the old server went on answering.
+Not done as the item said: `autoIndex` stays on. Asking for indexes that are there costs 10 ms, and without it a server that somebody starts by hand on a new database has no unique index to guard carts, stock and discount codes.
+Not run: the file `scripts/build-indexes.js` itself. What it calls was run, on both machines.
+Changed: scripts/build-indexes.js (new), package.json, .github/workflows/node.js.yml, CLAUDE.md, .claude/rules/, .claude/skills/optimize/SKILL.md
+Deploy notes: a new index makes the deploy take longer and no longer the start. The index that deletes old notifications (P2-6) is built in this step too, so they are gone even when a later step fails.
+
+### P3-1 · done · 2026-12-25
+Claim: one process uses one core, and a deploy drops requests.
+Tried on a Linux machine of GitHub with 4 cores, PM2 7.1.4 and a database in memory, with 20 connections asking for `/check` without a break:
+
+| | Refused or cut off | Never answered | Longest silence |
+|---|---|---|---|
+| `pm2 restart`, as today | 1,912 | 0 | 647 ms |
+| The first new deploy, from one process to four | 2,033 | 0 | 1,078 ms |
+| Reload, five times | 0 | 0 to 3 each time | 20 ms |
+| Reload with the second of waiting in `server.js`, five times | 0 | 0 | 25 ms |
+
+After: PM2 runs one process per core and replaces them one after another. A process that was handed a connection while it stopped left it without an answer, so it now stays a second longer.
+The settings (D7): they come from a `.env` whose folder on the server is not known here. The deploy keeps them in `~/shopgoldz.env`. When that file is missing it takes the `.env` of the checkout, before the checkout removes it. When there is none either, the job fails before it changes anything. `NODE_ENV=production` now comes from `ecosystem.config.js`.
+When the new processes cannot start, PM2 waits a minute for each pair of them and then stops the old ones all the same. The server is down then, and the last step fails the job.
+Not measured: the gain from more cores on the live server. Not tried: the live server itself.
+Changed: ecosystem.config.js (new), server.js, .github/workflows/node.js.yml, CLAUDE.md, .claude/rules/config.md
+Deploy notes:
+
+1. When the `.env` of the live server is not in the folder of the checkout, copy it to `~/shopgoldz.env` for the user of the runner. From then on that file is the one to edit.
+2. In a cluster the processes use the Node.js of the PM2 daemon, not the one of the job. `pm2 report` shows it. It has to be 20 or newer; if not, run `pm2 update` with a newer one first.
+3. The first deploy deletes the old PM2 process and starts the cluster, with a gap of about a second.
+4. Afterwards `pm2 list` shows one line per core, in mode `cluster`.
 
 ### P2-7 · done · 2026-12-25
 Claim: a reply renumbers every later comment of the product (P2-5).

@@ -61,7 +61,7 @@ Some changes are safe in the tests and still need care on a live database. Write
 
 - A new unique index: the query that finds existing duplicates. The index cannot build while any exist.
 - An index removed from a schema: the `dropIndex` call. Mongoose does not drop it.
-- A new index on a large collection: it builds before the server listens, so the start takes longer.
+- A new index on a large collection: the deploy builds it before it reloads the server, so the deploy takes longer.
 - Data that moves to another shape: a script in `scripts/` that can be run twice without harm, and the order of script and deploy.
 
 ## Limits

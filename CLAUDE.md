@@ -11,6 +11,7 @@ REST API for a marketplace with many shops. Node.js 20+, Express 4, Mongoose 9, 
 | `npm run lint` | Lint alone: mistakes and the direction of the layers. |
 | `npm run move-discount-uses` | Moves the uses of discount codes into `DiscountUsages`. Once, after the deploy of P2-1. Writes to the database in `.env`. |
 | `npm run add-comment-paths` | Gives old comments their path. Once, after the deploy of P2-7. Writes to the database in `.env`. |
+| `npm run build-indexes` | Builds the indexes the database does not have yet. Every deploy runs it. Writes to the database in `.env`. |
 | `npm run create-api-key` | Prints a key for the `x-api-key` header. Writes to the database in `.env`. |
 
 `npm test` is the one check: run it once when a change is ready, before saying it is done. It stops at lint when lint fails. There is no formatter and no type checker.
@@ -19,7 +20,7 @@ After cloning, turn the commit gate on once: `git config core.hooksPath .githook
 
 ## Hard rules
 
-1. **A push to `main` deploys to production.** `.github/workflows/node.js.yml` runs on a self-hosted runner and restarts the live process once the tests have passed. Never push, and never commit, without the owner's yes.
+1. **A push to `main` deploys to production.** `.github/workflows/node.js.yml` runs on a self-hosted runner and reloads the live server once the tests have passed. Never push, and never commit, without the owner's yes.
 2. **Never point a script at the database in `.env`.** Seeds, benchmarks, migrations and experiments run against `mongodb-memory-server`. `MONGODB_URI` may be a real cluster.
 3. **These behaviours are frozen.** Stock never goes below zero, a discount code never goes over its limit, one cart becomes one order, a refresh token works once, prices come from the database. The tests in `test/` guard them. If a change needs one of those tests edited, it is a behaviour change: stop and ask.
 4. **A new dependency needs the owner's yes.**
@@ -34,6 +35,7 @@ After cloning, turn the commit gate on once: `git config core.hooksPath .githook
 
 ```
 server.js              connect to MongoDB, then listen
+ecosystem.config.js    how PM2 runs server.js in production
 src/routes/            paths and who may call them
 src/controllers/       read the request, send the answer
 src/services/          the rules
@@ -44,7 +46,7 @@ src/helpers/ utils/    errors, transactions, input checks
 src/tests/             experiments with RabbitMQ, Kafka, Redis, MySQL. Not tests, not part of the API.
 test/                  the automated tests
 bench/                 seed, explain and load scripts for measuring (built by queue items P0-*)
-scripts/               what the owner runs by hand against the database in .env
+scripts/               what the owner or a deploy runs against the database in .env
 docs/decisions.md      what is settled, and why. Read it before planning a change
 docs/optimization/     queue and results of the performance work
 eslint.config.js       lint rules, with the layer boundaries
