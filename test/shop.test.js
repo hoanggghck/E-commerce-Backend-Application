@@ -3,7 +3,9 @@
 const assert = require('node:assert/strict')
 const { describe, it } = require('node:test')
 const { useDatabase, call, signUp, addProduct, addDiscount } = require('./helper')
+const { comment } = require('../src/models/comment.model')
 const { inventory } = require('../src/models/inventory.model')
+const CommentService = require('../src/services/comment.service')
 
 describe('products', () => {
     useDatabase()
@@ -123,13 +125,16 @@ describe('products', () => {
         const write = async (content, parentId) => (await call('post', '/comment', { shop: reader, body: { productId, content, parentId } })).body.metadata
         const root = await write('root')
         const replies = await Promise.all(['a', 'b', 'c', 'd'].map(text => write(text, root._id)))
-        await write('below a', replies[0]._id)
+        const below = await write('below a', replies[0]._id)
         const other = await write('second root')
 
         const read = async (parentId = '') => (await call('get', `/comment?productId=${productId}&parentId=${parentId}`, { shop: reader })).body.metadata
         assert.equal((await read(root._id)).length, 5)
-        const sides = [...await read(), ...await read(root._id)].flatMap(c => [c.comment_left, c.comment_right]).sort((a, b) => a - b)
-        assert.deepEqual(sides, Array.from({ length: 14 }, (_, i) => i + 1))
+        const ids = (comments) => comments.map(c => c._id)
+        const inOrder = ids(replies).sort().flatMap(id => id === replies[0]._id ? [id, below._id] : [id])
+        assert.deepEqual(ids(await read(root._id)), inOrder)
+        assert.deepEqual(ids(await read(replies[0]._id)), [below._id])
+        assert.deepEqual(ids(await read()), [root._id, other._id])
 
         const stranger = await signUp()
         const remove = (login, commentId) => call('delete', '/comment', { shop: login, body: { productId, commentId } })
@@ -137,6 +142,61 @@ describe('products', () => {
         assert.equal((await remove(reader, replies[0]._id)).body.metadata.deletedCount, 2)
         assert.equal((await read(root._id)).length, 3)
         assert.equal((await remove(shop, other._id)).status, 200)
-        assert.deepEqual((await read()).map(c => [c.comment_left, c.comment_right]), [[1, 8]])
+        assert.deepEqual(ids(await read()), [root._id])
+        assert.deepEqual(ids(await read(root._id)), inOrder.filter(id => ![replies[0]._id, below._id].includes(id)))
+    })
+
+    it('leaves no reply behind when its thread is deleted at the same moment', async () => {
+        const shop = await signUp()
+        const productId = (await addProduct(shop))._id
+        const send = (method, body) => call(method, '/comment', { shop, body: { productId, ...body } })
+        for (let round = 0; round < 5; round++) {
+            const top = (await send('post', { content: 'top' })).body.metadata
+            const middle = (await send('post', { content: 'middle', parentId: top._id })).body.metadata
+            const [removed, ...replies] = await Promise.all([
+                send('delete', { commentId: top._id }),
+                ...Array.from({ length: 5 }, () => send('post', { content: 'late', parentId: middle._id }))
+            ])
+            assert.equal(removed.status, 200)
+            assert.ok(replies.every(({ status }) => [201, 404].includes(status)))
+            assert.equal(await comment.countDocuments({ comment_productId: productId }), 0)
+        }
+    })
+
+    it('gives comments from before the paths their place in the thread', async () => {
+        const shop = await signUp()
+        const oldThread = async () => {
+            const productId = (await addProduct(shop))._id
+            const write = async (content, parentId) => (await call('post', '/comment', { shop, body: { productId, content, parentId } })).body.metadata._id
+            const root = await write('root')
+            const first = await write('first', root)
+            const last = await write('last', root)
+            const below = await write('below first', first)
+            // What the older code stored
+            for (const [id, left, right] of [[root, 1, 8], [first, 2, 5], [below, 3, 4], [last, 6, 7]]) {
+                await comment.updateOne({ _id: id }, { $set: { comment_left: left, comment_right: right }, $unset: { comment_path: '' } }, { strict: false })
+            }
+            const read = async (parentId) => (await call('get', `/comment?productId=${productId}&parentId=${parentId}`, { shop })).body.metadata.map(c => c._id)
+            return { productId, write, read, root, first, last, below }
+        }
+        const left = (productId) => comment.countDocuments({ comment_productId: productId, $or: [{ comment_path: null }, { comment_left: { $exists: true } }] })
+
+        const used = await oldThread()
+        const reply = await used.write('new', used.first)
+        assert.deepEqual(await used.read(used.root), [used.first, used.below, reply, used.last])
+        assert.equal(await left(used.productId), 0)
+
+        const listed = await oldThread()
+        assert.deepEqual(await listed.read(listed.first), [listed.below])
+
+        const deleted = await oldThread()
+        const { body } = await call('delete', '/comment', { shop, body: { productId: deleted.productId, commentId: deleted.first } })
+        assert.equal(body.metadata.deletedCount, 2)
+
+        const unused = await oldThread()
+        assert.equal(await CommentService.addOldPaths(), 1)
+        assert.equal(await CommentService.addOldPaths(), 0)
+        assert.equal(await left(unused.productId), 0)
+        assert.deepEqual(await unused.read(unused.root), [unused.first, unused.below, unused.last])
     })
 })

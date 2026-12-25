@@ -24,7 +24,7 @@ One call goes upward today: `access.service.js` takes `createTokenPair` from `sr
 
 ## Services that still hold their own queries
 
-`access`, `apiKey`, `checkout`, `comment`, `keyToken`, `notification` and `product` query a model directly, from before the repositories existed. `discount` requires its model only for the enum constants. They are listed as `SERVICES_WITH_OWN_QUERIES` in `eslint.config.js`.
+`access`, `apiKey`, `checkout`, `keyToken`, `notification` and `product` query a model directly, from before the repositories existed. `discount` requires its model only for the enum constants. They are listed as `SERVICES_WITH_OWN_QUERIES` in `eslint.config.js`.
 
 - **That list only gets shorter.** A new service does not go on it.
 - A new query for one of those resources goes into `src/models/repositories/<resource>.repo.js`, created if it is not there yet.

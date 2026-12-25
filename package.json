@@ -8,6 +8,7 @@
     "dev": "node --watch server.js",
     "create-api-key": "node scripts/create-api-key.js",
     "move-discount-uses": "node scripts/move-discount-uses.js",
+    "add-comment-paths": "node scripts/add-comment-paths.js",
     "lint": "eslint . --max-warnings 0",
     "pretest": "npm run lint",
     "test": "node --test test/*.test.js"
