@@ -57,6 +57,8 @@ jobs:
         cache: 'npm'
     - run: npm ci --omit=dev
     - run: install -m 600 "$HOME/shopgoldz.env" .env
+    # Stops here when an index cannot be built, while the old server is still running
+    - run: npm run build-indexes
     - name: Start or reload the server
       run: |
         # Empty, or the runner would end the server together with this job

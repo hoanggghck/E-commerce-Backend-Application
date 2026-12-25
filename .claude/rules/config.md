@@ -31,7 +31,7 @@ paths:
 
 ## Scripts
 
-- `scripts/` holds what the owner runs by hand against the database in `.env`, such as `create-api-key`. The agent does not run them (hard rule 2).
+- `scripts/` holds what the owner runs by hand against the database in `.env`, such as `create-api-key`, and `build-indexes`, which every deploy runs. The agent does not run them (hard rule 2).
 - A script that changes data can be run twice without harm.
 - `bench/` runs on `mongodb-memory-server` only.
 
@@ -41,4 +41,5 @@ paths:
 
 - **The settings of the live server are in `~/shopgoldz.env`,** outside the checkout, because `actions/checkout` empties its folder. Every deploy copies them to `.env`. Change a value there, not in the copy, and deploy.
 - PM2 runs one process per core. What a process keeps in memory, such as the API keys, is there once per process. Anything the processes have to agree on belongs in the database.
+- A deploy builds the indexes before it touches the server. When one cannot be built, the job stops and the old server goes on, with the new files already in its folder: fix the cause and deploy again soon.
 - A deploy reloads the processes one after another, so no request is lost. The last step asks `/check` for an answer: PM2 does not say when a server crashes at once.

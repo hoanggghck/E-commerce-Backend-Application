@@ -71,19 +71,20 @@ These have no benchmark. The proof is the check named in the item.
 | P3-2 | A push to `main` deploys without running a test. Add a test job in front (`npm test` runs lint first, so it gates both), and install with `npm ci --omit=dev` on the server. Proof: a failing test stops the deploy | `.github/workflows/node.js.yml` | | done |
 | P3-3 | `amqplib`, `kafkajs` and `redis` are used only by experiments or dead files; `crypto-js` is used nowhere. Move the first three to dev dependencies, remove the last. Proof: `npm test` passes after `npm ci --omit=dev` | `package.json` | | done |
 | P3-4 | Nginx notes: an upstream with keep-alive, gzip at Nginx, a request limit on login and sign-up. Documentation only; the server is outside the repo | `docs/nginx.command.md` | | done |
-| P3-5 | Indexes are built when the server starts. Move the build to a deploy step and turn `autoIndex` off in production | `src/dbs/init.mongodb.js`, `scripts/` | P1-1, P1-2, P1-3, P1-4 | blocked: D7 |
+| P3-5 | Indexes are built when the server starts. Move the build to a deploy step and turn `autoIndex` off in production | `src/dbs/init.mongodb.js`, `scripts/` | P1-1, P1-2, P1-3, P1-4 | done |
 | P3-6 | `morgan('dev')` writes coloured lines in production. Write one JSON line per request there | `src/app.js` | | done |
 
 ## Deploy order
 
-For the first deploy after 2026-12-24, which brings P1-1 to P3-6 at once, and P2-7. Rehearsed on a database in memory that the code of commit `9890451` had created, except for P1-7 and P2-7, which were tried on their own. The commands are under the item in Results.
+For the first deploy after 2026-12-24, which brings all finished items at once. Rehearsed on a database in memory that the code of commit `9890451` had created, except for P1-7, P2-7, P3-1 and P3-5, which were tried on their own. The commands are under the item in Results.
 
-1. Before the deploy: find and remove double key stores, and build the unique index (P1-1). Without this the server may not start.
-2. Before the deploy, in a quiet hour: swap the text index (P1-7). **Without this the server does not start.**
-3. Know what the deploy deletes: every notification older than 90 days (P2-6).
-4. Deploy, then ask `/check` for an answer. The first start takes longer, because it builds the new indexes.
-5. `npm run move-discount-uses` (P2-1) and `npm run add-comment-paths` (P2-7) on the server. No way back to the older code after this.
-6. Drop the six indexes nobody uses any more (P1-3, P1-4, P2-7) and remove the old reservations (P2-2).
+1. Before the deploy, on the server: the settings in `~/shopgoldz.env`, and a PM2 on Node.js 20 or newer (P3-1).
+2. Before the deploy: find and remove double key stores, and build the unique index (P1-1). Without this the deploy may stop at the step for the indexes.
+3. Before the deploy, in a quiet hour: swap the text index (P1-7). Without this the deploy stops at the step for the indexes.
+4. Know what the deploy deletes: every notification older than 90 days (P2-6).
+5. Deploy. It builds the new indexes, starts one process per core and asks `/check` for an answer.
+6. `npm run move-discount-uses` (P2-1) and `npm run add-comment-paths` (P2-7) on the server. No way back to the older code after this.
+7. Drop the six indexes nobody uses any more (P1-3, P1-4, P2-7) and remove the old reservations (P2-2).
 
 ## P4: only when a number asks for it
 
@@ -99,6 +100,15 @@ Do not start these because they are next. Start one when a result above shows th
 ## Results
 
 Newest first. One entry per finished item, written by `/optimize`.
+
+### P3-5 · done · 2026-12-25
+Claim: indexes are built when the server starts.
+Measured on the seeded data in memory, three rounds, 29 indexes: 3.1 to 4.3 s when they have to be built, 4 to 10 ms when they are there.
+After: the deploy builds them in a step of its own, before it touches the server. On a machine of GitHub, with an old text index in the way as in P1-7, that step failed with the message of MongoDB, and the old server went on answering.
+Not done as the item said: `autoIndex` stays on. Asking for indexes that are there costs 10 ms, and without it a server that somebody starts by hand on a new database has no unique index to guard carts, stock and discount codes.
+Not run: the file `scripts/build-indexes.js` itself. What it calls was run, on both machines.
+Changed: scripts/build-indexes.js (new), package.json, .github/workflows/node.js.yml, CLAUDE.md, .claude/rules/, .claude/skills/optimize/SKILL.md
+Deploy notes: a new index makes the deploy take longer and no longer the start. The index that deletes old notifications (P2-6) is built in this step too, so they are gone even when a later step fails.
 
 ### P3-1 · done · 2026-12-25
 Claim: one process uses one core, and a deploy drops requests.

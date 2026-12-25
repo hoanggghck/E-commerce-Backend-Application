@@ -11,6 +11,7 @@ REST API for a marketplace with many shops. Node.js 20+, Express 4, Mongoose 9, 
 | `npm run lint` | Lint alone: mistakes and the direction of the layers. |
 | `npm run move-discount-uses` | Moves the uses of discount codes into `DiscountUsages`. Once, after the deploy of P2-1. Writes to the database in `.env`. |
 | `npm run add-comment-paths` | Gives old comments their path. Once, after the deploy of P2-7. Writes to the database in `.env`. |
+| `npm run build-indexes` | Builds the indexes the database does not have yet. Every deploy runs it. Writes to the database in `.env`. |
 | `npm run create-api-key` | Prints a key for the `x-api-key` header. Writes to the database in `.env`. |
 
 `npm test` is the one check: run it once when a change is ready, before saying it is done. It stops at lint when lint fails. There is no formatter and no type checker.
@@ -45,7 +46,7 @@ src/helpers/ utils/    errors, transactions, input checks
 src/tests/             experiments with RabbitMQ, Kafka, Redis, MySQL. Not tests, not part of the API.
 test/                  the automated tests
 bench/                 seed, explain and load scripts for measuring (built by queue items P0-*)
-scripts/               what the owner runs by hand against the database in .env
+scripts/               what the owner or a deploy runs against the database in .env
 docs/decisions.md      what is settled, and why. Read it before planning a change
 docs/optimization/     queue and results of the performance work
 eslint.config.js       lint rules, with the layer boundaries

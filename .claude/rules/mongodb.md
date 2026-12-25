@@ -43,7 +43,7 @@ paths:
 
 ## Schema changes
 
-- `connectMongo` builds every declared index before the server listens. On a large collection a new index delays the start.
+- A deploy builds every declared index before it reloads the server (`npm run build-indexes`). `connectMongo` asks for them once more before the server listens, which is quick when they are there. On a large collection a new index makes the deploy take longer.
 - Removing an index from a schema does not drop it in the database. Write the drop into the deploy notes of the change.
 - A unique index cannot be built while duplicates exist. Write the query that finds them into the deploy notes.
 - A renamed field or collection leaves the old data behind. It needs a script in `scripts/` that can be run twice without harm, and the order of script and deploy in the deploy notes.
