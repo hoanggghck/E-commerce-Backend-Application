@@ -1,6 +1,7 @@
 'use strict'
 
 const { cart } = require('../cart.model')
+const { isDuplicateKey } = require('../../utils')
 
 const active = (userId) => ({ cart_userID: userId, cart_state: 'active' })
 
@@ -23,7 +24,7 @@ const addQuantity = async ({ userId, productId, shopId, quantity, retries = 5 })
         )
     } catch (error) {
         // Another request opened the cart or added this product in the meantime
-        if (error.code !== 11000 || !retries) throw error
+        if (!isDuplicateKey(error) || !retries) throw error
         return await addQuantity({ userId, productId, shopId, quantity, retries: retries - 1 })
     }
 }

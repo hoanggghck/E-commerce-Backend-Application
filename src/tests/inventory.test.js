@@ -1,4 +1,4 @@
-const redisPubSubService = require("../services/redisPubSub.service")
+const redisPubSubService = require("./redisPubSub.service")
 
 class InventoryServiceTest {
   constructor() {

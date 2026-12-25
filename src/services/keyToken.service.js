@@ -1,6 +1,7 @@
 'use strict'
 
 const keyTokenModel = require('../models/keyToken.model')
+const { isDuplicateKey } = require('../utils')
 
 class KeyTokenService {
     /** A new login replaces the old keys, which signs out every earlier session. */
@@ -13,7 +14,7 @@ class KeyTokenService {
             )
         } catch (error) {
             // Another login of this account stored its keys in the meantime
-            if (error.code !== 11000 || !retries) throw error
+            if (!isDuplicateKey(error) || !retries) throw error
             return await KeyTokenService.createKeyToken({ userID, publicKey, privateKey, refreshToken, retries: retries - 1 })
         }
     }
