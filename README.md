@@ -10,7 +10,7 @@ REST API for a marketplace: many shops sell their own products, run their own di
 | **Prices come from the server.** The cart holds ids and quantities. A client cannot send a price. | [`cart.service.js`](src/services/cart.service.js) |
 | **Refresh tokens work once.** When a used one comes back, the whole session ends. | [`access.service.js`](src/services/access.service.js) |
 | **Product types are a registry.** A new type is one small class and one line to register it. | [`product.service.js`](src/services/product.service.js) |
-| **Comment threads as a nested set.** All replies below a comment are read with one query. | [`comment.service.js`](src/services/comment.service.js) |
+| **Comment threads as paths.** All replies below a comment are read with one query, and a reply changes no other comment. | [`comment.service.js`](src/services/comment.service.js), [`comment.repo.js`](src/models/repositories/comment.repo.js) |
 
 ## Run
 

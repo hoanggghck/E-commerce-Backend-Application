@@ -23,7 +23,7 @@ The state of the performance work. The `/optimize` skill reads this file, works 
 | D3 | How long are notifications kept? Today they are kept forever. | 90 days. | 90 days, 2026-12-24 |
 | D4 | Putting `isPublish` in front of the text index means dropping the old index and building a new one. Search fails while it builds. Accept that window? | Yes, in a quiet hour. | Yes, in a quiet hour, 2026-12-24 |
 | D5 | Which fields does the public product list return? Today it returns whole documents. Fewer fields is a change clients can see. | `product_name`, `product_thumb`, `product_price`, `product_rating`, `product_shop`, `product_slug`. | As recommended, 2026-12-24 |
-| D6 | Store the path of a comment instead of its left and right number (P2-5)? `comment_left` and `comment_right` would no longer be in the answers. | Yes, if no client reads the two numbers, and once products have thousands of comments. Until then the renumbering is short. | |
+| D6 | Store the path of a comment instead of its left and right number (P2-5)? `comment_left` and `comment_right` would no longer be in the answers. | Yes, if no client reads the two numbers, and once products have thousands of comments. Until then the renumbering is short. | Yes, drop the two numbers. No client reads them (2026-12-25) |
 | D7 | How does the live process get its settings (a `.env` file, and where, or the memory of PM2), and does it run with `NODE_ENV=production`? P3-1 starts the process anew and P3-5 needs the database address in the deploy. `actions/checkout` removes a `.env` file inside the folder it checks out. | Settings in a file outside the checkout, read by `ecosystem.config.js`. | |
 
 ## P0: baseline
@@ -59,7 +59,7 @@ Everything in `bench/` runs on `mongodb-memory-server`, never on the database in
 | P2-4 | Checkout sends two writes per order line, one after another. Send the stock updates as one `bulkWrite`, and take the Product write out of the transaction | `src/models/repositories/inventory.repo.js`, `src/services/checkout.service.js` | P0-3 | done |
 | P2-5 | A reply renumbers every later comment of the product. Measure again after P1-2; only if it is still slow, propose another storage model | `src/services/comment.service.js` | P1-2 | done |
 | P2-6 | Notifications are kept forever. Add a TTL index on `createdAt` | `src/models/notification.model.js` | | done |
-| P2-7 | Store `comment_path` instead of `comment_left` and `comment_right`, with a migration script | `src/models/comment.model.js`, `src/services/comment.service.js`, `scripts/`, `bench/seed.js` | P2-5 | blocked: D6 |
+| P2-7 | Store `comment_path` instead of `comment_left` and `comment_right`, with a migration script | `src/models/comment.model.js`, `src/services/comment.service.js`, `scripts/`, `bench/seed.js` | P2-5 | done |
 
 ## P3: runtime and deploy
 
@@ -76,13 +76,13 @@ These have no benchmark. The proof is the check named in the item.
 
 ## Deploy order
 
-For the first deploy after 2026-12-24, which brings P1-1 to P3-6 at once. Rehearsed on a database in memory that the code of commit `9890451` had created. The commands are under the item in Results.
+For the first deploy after 2026-12-24, which brings P1-1 to P3-6 at once, and P2-7. Rehearsed on a database in memory that the code of commit `9890451` had created, except for P2-7, which was tried on its own. The commands are under the item in Results.
 
 1. Before the deploy: find and remove double key stores, and build the unique index (P1-1). Without this the server may not start.
 2. Know what the deploy deletes: every notification older than 90 days (P2-6).
 3. Deploy, then ask `/check` for an answer. The first start takes longer, because it builds the new indexes.
-4. `npm run move-discount-uses` on the server (P2-1). No way back to the older code after this.
-5. Drop the four indexes nobody uses any more (P1-3, P1-4) and remove the old reservations (P2-2).
+4. `npm run move-discount-uses` (P2-1) and `npm run add-comment-paths` (P2-7) on the server. No way back to the older code after this.
+5. Drop the six indexes nobody uses any more (P1-3, P1-4, P2-7) and remove the old reservations (P2-2).
 6. P1-7 on its own, in a quiet hour: swap the text index first, then merge.
 
 ## P4: only when a number asks for it
@@ -99,6 +99,28 @@ Do not start these because they are next. Start one when a result above shows th
 ## Results
 
 Newest first. One entry per finished item, written by `/optimize`.
+
+### P2-7 · done · 2026-12-24
+Claim: a reply renumbers every later comment of the product (P2-5).
+Before / after, 10,000 comments on one product, middle of 7 rounds (ten at once: 3 rounds), database in memory:
+
+| | Before | After |
+|---|---|---|
+| Reply to the first thread | 934 ms | 8.0 ms |
+| Delete that reply | 838 ms | 6.6 ms |
+| Ten replies at once, each to another early thread | 8,637 ms | 26.5 ms |
+| Reply to the last thread | 9.8 ms | 7.9 ms |
+| New top comment | 6.4 ms | 5.6 ms |
+| List of top comments / of replies | 3.0 / 2.2 ms | 2.5 / 2.8 ms |
+
+A reply to the first thread updated 9,995 and 9,996 comments, and now updates one: the comment it answers, so that a reply and the removal of its thread wait for each other. A comment no longer writes to the product, so it no longer waits for other comments there.
+The answers of `POST /comment` and `GET /comment` lose `comment_left` and `comment_right` (D6). `POST` answers with the stored comment as before, which now has a `comment_path`.
+Comments are in the order of their ids, which is the order they were made in, to the second when several processes write. The path grows by 25 characters per level of replies.
+Changed: src/models/comment.model.js, src/models/repositories/comment.repo.js (new), src/services/comment.service.js, scripts/add-comment-paths.js (new), package.json, eslint.config.js (the service has no queries of its own any more), bench/, test/shop.test.js, README.md, CLAUDE.md, .claude/rules/layers.md. Two assertions of the thread test read the two numbers; they now check the order of the thread itself.
+Deploy notes, after the deploy, in this order. The function behind the script was tried on 10,000 comments in memory: 1.6 s, same order, nothing to do the second time.
+
+1. `npm run add-comment-paths`. Until it has run, a thread gets its paths when somebody first opens, answers or deletes in it; on 10,000 comments that one request took 1.1 s. **No way back to the older code after the deploy:** it does not know where new comments belong.
+2. `db.Comments.dropIndex('comment_productId_1_comment_left_1')` and `db.Comments.dropIndex('comment_productId_1_comment_right_1')`.
 
 ### P3-2 · done · 2026-12-24
 Claim: a push to `main` deploys without running a test.

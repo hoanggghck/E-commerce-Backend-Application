@@ -218,7 +218,7 @@ const seedProducts = async (shops) => {
     return { hotProduct, catalog }
 }
 
-/** One long thread on the hot product, numbered as a nested set the way comment.service.js does */
+/** Many short threads on the hot product, with the paths comment.repo.js would give them */
 const seedComments = async ({ hotProduct, buyers }) => {
     const productId = new ObjectId(hotProduct.id)
     let parentId
@@ -227,17 +227,14 @@ const seedComments = async ({ hotProduct, buyers }) => {
         for (let i = start; i < end; i++) {
             const _id = new ObjectId()
             const reply = i % THREAD
-            const first = Math.floor(i / THREAD) * THREAD * 2
             if (!reply) parentId = _id
-            const left = reply ? first + reply * 2 : first + 1
             comments.push({
                 _id,
                 comment_productId: productId,
                 comment_userId: buyers[spread(i) % buyers.length]._id,
                 comment_content: `Comment ${i} on the ${pick(ADJECTIVES, i, 1)} one`,
-                comment_left: left,
-                comment_right: reply ? left + 1 : first + THREAD * 2,
                 comment_parentId: reply ? parentId : null,
+                comment_path: reply ? `${parentId}/${_id}` : `${_id}`,
                 isDeleted: false,
                 ...stamps(minutesAfterStart(i))
             })

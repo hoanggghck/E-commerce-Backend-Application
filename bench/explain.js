@@ -41,7 +41,7 @@ const prepare = async ({ buyers, heavyBuyer, hotProduct }) => {
     return {
         newProductId: newest._id.toString(),
         orderId: lastOrder._id.toString(),
-        firstComment: await comment.findOne({ comment_productId: hotProduct.id }).sort({ comment_left: 1 }).lean(),
+        firstComment: await comment.findOne({ comment_productId: hotProduct.id }).sort({ comment_path: 1 }).lean(),
         keyStore: await KeyTokenService.findUserID(heavyBuyer.id)
     }
 }

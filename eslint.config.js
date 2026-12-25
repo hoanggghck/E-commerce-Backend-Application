@@ -42,7 +42,6 @@ const SERVICES_WITH_OWN_QUERIES = [
     'src/services/access.service.js',
     'src/services/apiKey.service.js',
     'src/services/checkout.service.js',
-    'src/services/comment.service.js',
     'src/services/keyToken.service.js',
     'src/services/notification.service.js',
     'src/services/product.service.js',
