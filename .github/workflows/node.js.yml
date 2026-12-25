@@ -40,6 +40,15 @@ jobs:
         # See supported Node.js release schedule at https://nodejs.org/en/about/releases/
 
     steps:
+    # The checkout below removes a .env from its folder, so the settings are kept outside of it
+    - name: Find the settings
+      run: |
+        settings="$HOME/shopgoldz.env"
+        if [ ! -f "$settings" ] && [ -f .env ]; then install -m 600 .env "$settings"; fi
+        if [ ! -f "$settings" ]; then
+          echo "::error::There is no $settings. Copy the .env of the live server there, then run this job again. Nothing was changed."
+          exit 1
+        fi
     - uses: actions/checkout@v4
     - name: Use Node.js ${{ matrix.node-version }}
       uses: actions/setup-node@v4
@@ -47,4 +56,17 @@ jobs:
         node-version: ${{ matrix.node-version }}
         cache: 'npm'
     - run: npm ci --omit=dev
-    - run: pm2 restart shopgoldz
+    - run: install -m 600 "$HOME/shopgoldz.env" .env
+    - name: Start or reload the server
+      run: |
+        # Empty, or the runner would end the server together with this job
+        export RUNNER_TRACKING_ID=
+        # PM2 cannot turn a running process into a cluster. This happens once, with a short gap.
+        if pm2 describe shopgoldz | grep -q fork_mode; then pm2 delete shopgoldz; fi
+        pm2 startOrReload ecosystem.config.js --update-env
+        pm2 save
+    # PM2 is content with a server that crashes at once
+    - name: Ask the server for an answer
+      run: |
+        port=$(node -p "require('dotenv').parse(require('node:fs').readFileSync('.env')).PORT || 3055")
+        curl --fail --silent --show-error --retry 10 --retry-delay 2 --retry-connrefused "http://127.0.0.1:$port/check"

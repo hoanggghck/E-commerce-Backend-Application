@@ -14,4 +14,5 @@ One row per decision, true today. When a decision changes, rewrite its row; git 
 | Notifications are removed after 90 days | D3, P2-6 | The collection grew forever | Keeping them | |
 | Drafts are found with `isPublish: false`. `isDraft` has no index | P1-3 | The two flags are always set together, and one index serves both lists | A second index | The flags are no longer opposites |
 | A comment stores its path, `comment_path`, and the answers no longer have `comment_left` and `comment_right` | D6, P2-7 | A reply to an early thread renumbered every later comment of the product: 934 ms on 10,000 comments, now 8 ms | A left and a right number (nested set) | |
+| The settings of the live server are in `~/shopgoldz.env`, and every deploy copies them to `.env` | D7, P3-1 | The checkout of a deploy removes a `.env` inside its folder | A `.env` in the checkout | |
 | Redis, RabbitMQ and Kafka are not part of the API | P4 | Production would need them to run, and no number asks for them yet | | A measurement shows the need |

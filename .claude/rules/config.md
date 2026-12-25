@@ -3,6 +3,7 @@ paths:
   - "src/config/**"
   - "src/dbs/**"
   - "server.js"
+  - "ecosystem.config.js"
   - "scripts/**"
   - ".env.example"
   - ".github/**"
@@ -36,4 +37,8 @@ paths:
 
 ## Deploy
 
-`.github/workflows/node.js.yml` runs on every push to `main`, on the live server. An edit to that file changes how production is deployed, however small it looks: ask first.
+`.github/workflows/node.js.yml` runs on every push to `main`, on the live server. An edit to that file or to `ecosystem.config.js` changes how production is deployed, however small it looks: ask first.
+
+- **The settings of the live server are in `~/shopgoldz.env`,** outside the checkout, because `actions/checkout` empties its folder. Every deploy copies them to `.env`. Change a value there, not in the copy, and deploy.
+- PM2 runs one process per core. What a process keeps in memory, such as the API keys, is there once per process. Anything the processes have to agree on belongs in the database.
+- A deploy reloads the processes one after another, so no request is lost. The last step asks `/check` for an answer: PM2 does not say when a server crashes at once.
