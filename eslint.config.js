@@ -3,7 +3,7 @@
 const js = require('@eslint/js')
 
 /*
-    Lint checks two things: mistakes (the recommended set) and the direction of the layers.
+    Lint checks mistakes (the recommended set), the direction of the layers, and comments.
     It does not check layout. Spacing, quotes and semicolons follow the file you are in.
 
     The layer of a file is in its name (`cart.service.js`, `cart.repo.js`), so a rule
@@ -26,6 +26,18 @@ const NO_HTTP_ANSWER = requires('success\\.response$', 'Only a controller sends 
 const BARE_HANDLER = {
     selector: "CallExpression[callee.object.name='router'][callee.property.name=/^(get|post|put|patch|delete)$/] > :matches(MemberExpression, Identifier).arguments:last-child",
     message: 'Wrap the handler in asyncHandle(), or a rejected promise never reaches the error handler.'
+}
+
+const ENGLISH_COMMENTS = {
+    create: ({ sourceCode, report }) => ({
+        Program() {
+            for (const comment of sourceCode.getAllComments()) {
+                // Text in backticks is quoted from somewhere else and stays as it is
+                const found = comment.value.replace(/`[^`]*`/g, '').match(/(?!\p{ASCII})\p{L}/u)
+                if (found) report({ loc: comment.loc, message: `Comments are in English. Found: ${found[0]}` })
+            }
+        }
+    })
 }
 
 const layer = (files, ...restricted) => ({
@@ -78,7 +90,11 @@ module.exports = [
                 URL: 'readonly'
             }
         },
+        plugins: { comments: { rules: { english: ENGLISH_COMMENTS } } },
         rules: {
+            'comments/english': 'error',
+            'no-inline-comments': 'error',
+            'no-warning-comments': ['error', { terms: ['todo', 'fixme', 'xxx'] }],
             // Express recognises a handler by its parameters, so these stay even when unused.
             // `const { secret, ...rest } = thing` is how a field is left out, so `secret` may go unused.
             'no-unused-vars': ['error', { argsIgnorePattern: '^(req|res|next)$', ignoreRestSiblings: true }],

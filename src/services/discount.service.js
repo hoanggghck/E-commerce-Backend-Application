@@ -17,15 +17,6 @@ const { findAllProduct, findProductsOnSale } = require('../models/repositories/p
 const { roundMoney } = require('../utils')
 const { toObjectId, toPaging, toQuantity, toText } = require('../utils/validate')
 
-/*
-    Discount services
-    1- Create a discount code
-    2- Get the amount a code takes off
-    3- List the codes of a shop
-    4- List the products a code works for
-    5- Delete a discount code
-*/
-
 const sumOf = (products) => products.reduce((total, { price, quantity }) => total + price * quantity, 0)
 
 class DiscountService {

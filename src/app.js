@@ -16,7 +16,6 @@ const toJsonLine = (tokens, req, res) => JSON.stringify({
     ms: Number(tokens['response-time'](req, res)) || null
 })
 
-// init middleware
 if (process.env.NODE_ENV !== 'test') app.use(morgan(process.env.NODE_ENV === 'production' ? toJsonLine : 'dev'))
 app.use(helmet())
 app.use(compression())
@@ -25,7 +24,6 @@ app.use(express.urlencoded({
     extended: true
 }))
 
-// init Router
 app.use('/', require('./routes'))
 
 app.use((req, res, next) => next(new NotFoundError(`No route for ${req.method} ${req.path}`)))

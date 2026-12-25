@@ -29,8 +29,7 @@ const removeUnderfineValueInObject = (obj) => {
     return obj
 }
 
-// Xử lý đệ quy cho TH có nhiều object con bên trong object cha
-
+/** { a: { b: 1 } } → { "a.b": 1 }, so an update leaves the other fields of `a` as they are */
 const updateNestedObject = obj => {
     const final = {}
     Object.keys(obj).forEach(key => {

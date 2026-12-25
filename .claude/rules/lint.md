@@ -7,10 +7,11 @@ paths:
 
 # Lint
 
-ESLint, configured in `eslint.config.js`. It checks two things:
+ESLint, configured in `eslint.config.js`. It checks three things:
 
 - **Mistakes**: the recommended set, plus `eqeqeq`, `no-var` and `prefer-const`.
 - **The direction of the layers**: what a route, controller, service, repository or model may `require`, and that every route handler is wrapped in `asyncHandle`. The table is in `layers.md`.
+- **Comments**: English, on a line of their own, no `TODO`. The rest is in `comments.md`.
 
 It does not check layout. There is no formatter; spacing, quotes and semicolons follow the file you are in.
 

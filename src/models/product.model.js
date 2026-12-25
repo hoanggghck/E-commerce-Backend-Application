@@ -43,7 +43,6 @@ const productSchema = new Schema({
     product_slug: {
         type: String
     },
-    // More
     product_rating: {
         type: Number,
         default: 4.5,
@@ -52,13 +51,12 @@ const productSchema = new Schema({
         set: (val) => Math.round(val * 10) / 10
     },
     product_variations: {type: Array, default: []},
-    isDraft: {type: Boolean, default: true, select: false}, // Select ko show ra khi minh FindOne 
+    isDraft: {type: Boolean, default: true, select: false},
     isPublish: {type: Boolean, default: false, select: false},
 }, {
     timestamps: true,
     collection: COLLECTION_NAME
 })
-// Middleware
 // The search. It asks for published products only, so drafts are never scored.
 productSchema.index({ isPublish: 1, product_name: 'text', product_description: 'text' })
 // The published products and the drafts of one shop, newest change first
