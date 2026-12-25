@@ -46,7 +46,7 @@ Everything in `bench/` runs on `mongodb-memory-server`, never on the database in
 | P1-4 | Order history and notifications sort by `_id` behind an index on the account only. Replace with `{ order_userId: 1, _id: -1 }` and `{ noti_receiveId: 1, _id: -1 }` | `src/models/order.model.js`, `src/models/notification.model.js` | P0-2 | done |
 | P1-5 | The API key is read from MongoDB on every request. Keep it in the process for 60 seconds. A revoked key then works for up to 60 seconds more | `src/auth/checkAuth.js`, `src/services/apiKey.service.js` | P0-3 | done |
 | P1-6 | The public product list and search return whole documents. Select the fields of D5 | `src/models/repositories/product.repo.js`, `README.md` | P0-3 | done |
-| P1-7 | Search filters `isPublish` after the text match. Rebuild the text index as `{ isPublish: 1, product_name: 'text', product_description: 'text' }` | `src/models/product.model.js` | P0-2 | blocked: D4 |
+| P1-7 | Search filters `isPublish` after the text match. Rebuild the text index as `{ isPublish: 1, product_name: 'text', product_description: 'text' }` | `src/models/product.model.js` | P0-2 | done |
 | P1-8 | The products a discount code works for are one shop's published products, sorted by `_id`. That walks the `_id` index: 11,000 examined for 50 returned (P0-2). No index of P1-3 serves both this filter and this sort. Explain it again after P1-3; if it still reads much more than it returns, add `{ product_shop: 1, isPublish: 1, _id: -1 }` | `src/models/product.model.js`, `src/services/discount.service.js` | P1-3 | done |
 
 ## P2: documents that grow and writes that collide
@@ -99,6 +99,24 @@ Do not start these because they are next. Start one when a result above shows th
 ## Results
 
 Newest first. One entry per finished item, written by `/optimize`.
+
+### P1-7 · done · 2026-12-24
+Claim: the search filters `isPublish` after the text match.
+Before / after, documents examined for 50 returned:
+
+| Search | Before | After |
+|---|---|---|
+| A common word | 7,912 | 3,570 |
+| Two words | 17,494 | 7,894 |
+| A rare word | 200 | 50 |
+
+One search at a time, old and new code in turns, 200 pairs: p25 / p50 / p75 of 27.6 / 39.9 / 55.2 ms before and 23.5 / 31.8 / 44.6 ms after. The new code was faster in 166 of 200.
+Changed: src/models/product.model.js
+Deploy notes: **swap the index by hand before the deploy.** MongoDB allows one text index per collection, so the new code does not start while the old index is there. Checked on a database in memory: with the old index the start fails, after the swap it works. The code that runs now works with the new index too. In a quiet hour (D4), in `mongosh`:
+
+1. `db.Products.dropIndex('product_name_text_product_description_text')`. The search fails from here on.
+2. `db.Products.createIndex({ isPublish: 1, product_name: 'text', product_description: 'text' })`. The search works again when this is done.
+3. Deploy.
 
 ### P3-2 · done · 2026-12-24
 Claim: a push to `main` deploys without running a test.
