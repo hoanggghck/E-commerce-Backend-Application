@@ -59,8 +59,8 @@ const productSchema = new Schema({
     collection: COLLECTION_NAME
 })
 // Middleware
-// create index for search
-productSchema.index({product_name: 'text', product_description: 'text'})
+// The search. It asks for published products only, so drafts are never scored.
+productSchema.index({ isPublish: 1, product_name: 'text', product_description: 'text' })
 // The published products and the drafts of one shop, newest change first
 productSchema.index({ product_shop: 1, isPublish: 1, updatedAt: -1 })
 // The products a discount code works for, newest first
