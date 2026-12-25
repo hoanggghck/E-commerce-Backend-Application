@@ -100,6 +100,14 @@ describe('products', () => {
         assert.equal((await call('get', '/discount', { shop })).body.metadata.length, 0)
     })
 
+    it('refuses a discount code whose products are not a list of ids', async () => {
+        const shop = await signUp()
+        for (const productIds of ['abc', null, {}, ['abc']]) {
+            assert.equal((await addDiscount(shop, { productIds })).status, 400, JSON.stringify(productIds))
+        }
+        assert.equal((await call('get', '/discount', { shop })).body.metadata.length, 0)
+    })
+
     it('works out a discount from database prices', async () => {
         const [shop, buyer] = [await signUp(), await signUp()]
         const cheap = await addProduct(shop, { product_price: 20 })

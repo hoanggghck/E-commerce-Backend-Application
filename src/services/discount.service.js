@@ -37,6 +37,7 @@ class DiscountService {
 
         if (!(new Date(startDate) < new Date(endDate))) throw new BadRequestError('Start date must be before End date')
         if (type === ENUM_DISCOUNT_TYPE.percentage && value > 100) throw new BadRequestError('A percentage cannot be over 100')
+        if (!Array.isArray(productIds)) throw new BadRequestError('productIds must be a list')
 
         const discount_code = toText(code, 'code').toUpperCase()
         if (await findDiscount({ code: discount_code, shopId })) throw new ConflictRequestError('This code already exists')

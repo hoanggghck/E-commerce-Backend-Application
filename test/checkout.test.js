@@ -112,6 +112,35 @@ describe('cart and checkout', () => {
         assert.equal(await discountUsage.countDocuments({ usage_userId: buyer.id }), 2)
     })
 
+    it('never lets a code go over its limit when many buyers use it at once', async () => {
+        const shop = await signUp()
+        const item = await addProduct(shop)
+        await addDiscount(shop, { maxUse: 2 })
+        const code = [{ shopId: shop.id, codeId: 'TEN' }]
+        const buyers = await Promise.all(Array.from({ length: 6 }, () => signUp('buyer')))
+        await Promise.all(buyers.map(buyer => add(buyer, item._id)))
+        const statuses = (await Promise.all(buyers.map(buyer => order(buyer, code)))).map(res => res.status)
+        assert.deepEqual(statuses.sort(), [201, 201, 400, 400, 400, 400])
+        const stored = await discount.findOne({ discount_shopid: shop.id })
+        assert.deepEqual([stored.discount_max_use, stored.discount_use_count], [0, 2])
+        assert.equal(await discountUsage.countDocuments({ usage_discountId: stored._id }), 2)
+        assert.equal(await stockOf(item._id), 8)
+    })
+
+    it('refuses a code outside its dates and leaves the cart as it was', async () => {
+        const [shop, buyer] = [await signUp(), await signUp()]
+        const item = await addProduct(shop)
+        const daysFromNow = (days) => new Date(Date.now() + days * 86400000)
+        assert.equal((await addDiscount(shop, { code: 'OVER', startDate: daysFromNow(-2), endDate: daysFromNow(-1) })).status, 201)
+        assert.equal((await addDiscount(shop, { code: 'SOON', startDate: daysFromNow(1), endDate: daysFromNow(2) })).status, 201)
+        await add(buyer, item._id)
+        for (const codeId of ['OVER', 'SOON']) {
+            assert.equal((await order(buyer, [{ shopId: shop.id, codeId }])).status, 400, codeId)
+        }
+        assert.equal(await stockOf(item._id), 10)
+        assert.equal((await call('get', '/cart/get-list', { shop: buyer })).body.metadata.cart_products.length, 1)
+    })
+
     it('counts the uses a code still keeps in itself, before and after they are moved', async () => {
         const [shop, buyer] = [await signUp(), await signUp()]
         const item = await addProduct(shop)
