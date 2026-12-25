@@ -11,7 +11,6 @@ router.use(authentication)
 router.post('', asyncHandle(UploadController.upload))
 
 router.post('/thumb', uploadDisk.single('file'), asyncHandle(UploadController.uploadThumb))
-// upload S3
 router.post('/bucket', uploadMemory.single('file'), asyncHandle(UploadController.uploadS3))
 
 module.exports = router

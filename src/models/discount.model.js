@@ -22,19 +22,18 @@ const discountSchema = new Schema({
     discount_code: { type: String, required: true },
     discount_start_date: { type: Date, required: true },
     discount_end_date: { type: Date, required: true },
-    discount_max_use: { type: Number, required: true, min: 0 }, // Số lượng tối đa đc sử dụng => neu ve 0 la het
-    discount_use_count: { type: Number, default: 0 }, // Số lượng đã sử dụng
+    // The uses that are left over all accounts. Every order with the code takes one, and 0 means it is used up.
+    discount_max_use: { type: Number, required: true, min: 0 },
+    discount_use_count: { type: Number, default: 0 },
     // Uses from before DiscountUsages existed. Only scripts/move-discount-uses.js writes here, to empty it.
     discount_users_used: { type: [Schema.Types.ObjectId], default: [] },
-    discount_max_user_per_use: { type: Number, required: true, min: 1 }, // Số lượng tối đa một user được sử dụng
-    discount_min_order_value: { type: Number, required: true }, // Giảm tối thiểu bao nhiêu
+    // How often one account may use the code
+    discount_max_user_per_use: { type: Number, required: true, min: 1 },
+    discount_min_order_value: { type: Number, required: true },
     discount_shopid: { type: Schema.Types.ObjectId, ref: 'Shop', required: true },
-    discount_is_active: {type: Boolean, default: false}, // Discount is available or not
+    discount_is_active: {type: Boolean, default: false},
     discount_applies_to: { type: String, required: true, enum: [ENUM_DISCOUNT_APPLIES_TO.all, ENUM_DISCOUNT_APPLIES_TO.specific] },
-    discount_product_ids: { type: [Schema.Types.ObjectId], default: [] }, // List Product use this discount
-    /*
-        độ mở rộng tùy thuộc vào dự án mà mình gia tăng thêm các field, ví dụ như giới hạn khu vực, các mã có thể lồng ghép nhau hay không ?, ...
-    */
+    discount_product_ids: { type: [Schema.Types.ObjectId], default: [] },
 }, {
     timestamps: true,
     collection: COLLECTION_NAME

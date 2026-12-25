@@ -13,7 +13,7 @@ Read the staged change as somebody who did not write it. `git commit` is refused
 
 1. **Stage the files of this change by name,** then read `git diff --cached`. Nothing staged and nothing changed: say so and stop.
 
-2. **Look through each lens.** Lint owns the direction of the layers, unwrapped handlers and unused variables: do not repeat it.
+2. **Look through each lens.** Lint owns the direction of the layers, unwrapped handlers, unused variables, and the language and place of a comment: do not repeat it.
 
    | Lens | What to look for |
    |---|---|
@@ -26,7 +26,7 @@ Read the staged change as somebody who did not write it. `git commit` is refused
    | Stale | A comment, `README.md`, a rule or a queue that describes the old behaviour |
    | Clients | A changed path, status or field of an answer that the owner has not agreed to |
    | Tests | What `testing.md` asks for this kind of change. An edited assertion needs the owner's yes |
-   | Cut | An existing helper does it already, a parameter nobody passes, a comment that says what the code says |
+   | Cut | An existing helper does it already, a parameter nobody passes, a comment that `comments.md` does not ask for |
 
 3. **Report** one table, worst first: `severity | rule or lens | file:line | what is wrong | what to do`. Severity is `blocker` (breaks a hard rule or loses data), `bug`, or `minor`. Then `Not checked:` with what mattered and was out of reach. Leave that line out when there is nothing.
 

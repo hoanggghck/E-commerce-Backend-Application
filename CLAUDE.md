@@ -8,7 +8,7 @@ REST API for a marketplace with many shops. Node.js 20+, Express 4, Mongoose 9, 
 |---|---|
 | `npm run dev` | Start with reload on port 3055. Needs `.env` (copy `.env.example`). |
 | `npm test` | Lint, then all automated tests. Real HTTP requests against a MongoDB in memory; the first run downloads MongoDB. |
-| `npm run lint` | Lint alone: mistakes and the direction of the layers. |
+| `npm run lint` | Lint alone: mistakes, the direction of the layers, and comments. |
 | `npm run move-discount-uses` | Moves the uses of discount codes into `DiscountUsages`. Once, after the deploy of P2-1. Writes to the database in `.env`. |
 | `npm run add-comment-paths` | Gives old comments their path. Once, after the deploy of P2-7. Writes to the database in `.env`. |
 | `npm run build-indexes` | Builds the indexes the database does not have yet. Every deploy runs it. Writes to the database in `.env`. |
@@ -66,13 +66,14 @@ A request goes route → controller → service → repository → model. A laye
 | `mongodb.md` | Models, repositories, queries, writes, schema changes |
 | `auth.md` | API key, login, tokens, accounts |
 | `config.md` | Environment, uploads, scripts, deploy |
+| `comments.md` | What a comment is for, and what does not get one |
 | `testing.md` | How a test is written and what a change brings with it |
 | `lint.md` | What lint checks, the gate, changing a lint rule |
 | `gates.md` | Every gate and hook, whom it binds, changing one |
 
 ## Style
 
-Match the file you are in. New files: `'use strict'`, 4 spaces, single quotes, no semicolons. A comment says why, in plain words, and only where the code cannot.
+Match the file you are in. New files: `'use strict'`, 4 spaces, single quotes, no semicolons. How a comment is written is in `.claude/rules/comments.md`.
 
 A commit message is `<area>: <what changes>`, such as `Cart: Refuse a quantity of zero`. An item of a queue starts with its id: `P3-6: Log one line of JSON per request`. The body says why, when the title does not.
 

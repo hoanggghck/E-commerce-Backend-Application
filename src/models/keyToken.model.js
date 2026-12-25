@@ -20,7 +20,7 @@ const keyTokenSchema = new Schema({
         required: true
     },
     refreshTokensUsed: {
-        type: Array, // da dc su dung
+        type: Array,
         default: [],
     },
     refreshToken: {

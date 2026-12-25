@@ -18,5 +18,5 @@ const uploadDisk = multer({ ...options, dest: os.tmpdir() })
 
 module.exports = {
     uploadMemory,
-    uploadDisk // recommend
+    uploadDisk
 }

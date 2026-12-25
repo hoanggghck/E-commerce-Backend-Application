@@ -17,9 +17,8 @@ const { toObjectId, toPaging, toQuantity, toText } = require('../utils/validate'
 const { withTransaction } = require('../helpers/transaction')
 const { pushNotiToSystem } = require('./notification.service')
 
-// define Factory
 class ProductFactory {
-    static productRegistry = {} // Key & class
+    static productRegistry = {}
 
     static registerProductType(type, classRef) {
         ProductFactory.productRegistry[type] = classRef
@@ -55,7 +54,6 @@ class ProductFactory {
         return await new ProductClass({ ...payload, product_shop }).updateProduct(productId)
     }
 
-    // PUT //
     static async publishProductByShop({ product_shop, product_id }) {
         return await ProductFactory.changePublished({ product_shop, product_id, isPublish: true })
     }
@@ -69,9 +67,7 @@ class ProductFactory {
         if (!updated) throw new NotFoundError('Product not found')
         return updated
     }
-    // END PUT //
 
-    // Query
     static async findAllDraftForShop({ product_shop, ...paging }) {
         // isDraft is always the opposite of isPublish, so one index serves both lists
         return await queryProduct({ query: { product_shop, isPublish: false }, ...toPaging(paging) })
@@ -168,7 +164,6 @@ class Furniture extends Product {
     static attributeModel = furniture
 }
 
-// regis product types
 ProductFactory.registerProductType('Electronic', Electronic)
 ProductFactory.registerProductType('Clothing', Clothing)
 ProductFactory.registerProductType('Furniture', Furniture)
