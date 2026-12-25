@@ -17,7 +17,7 @@ paths:
 
 ## Input
 
-- **Every value from a request goes through `src/utils/validate.js` before it reaches a query**: `toObjectId`, `toText`, `toQuantity`, `toPaging`. Without this a body such as `{ "email": { "$ne": null } }` runs as a query operator.
+- **Every value from a request goes through `src/utils/validate.js` before it reaches a query**: `toObjectId`, `toText`, `toCode`, `toQuantity`, `toPaging`. Without this a body such as `{ "email": { "$ne": null } }` runs as a query operator.
 - Check at the top of the method, before the first query and before a transaction opens. `orderByUser` reads the address before `withTransaction`.
 - Pass the name of the field, `toObjectId(productId, 'productId')`, so the client reads which value was wrong.
 - A new kind of value gets its own `toX`: in the service while one file needs it, as `toEmail` in `access.service.js`, in `validate.js` from the second.

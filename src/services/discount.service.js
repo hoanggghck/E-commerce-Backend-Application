@@ -15,7 +15,7 @@ const {
 } = require('../models/repositories/discount.repo')
 const { findAllProduct, findProductsOnSale } = require('../models/repositories/product.repo')
 const { roundMoney } = require('../utils')
-const { toObjectId, toPaging, toQuantity, toText } = require('../utils/validate')
+const { toCode, toObjectId, toPaging, toQuantity } = require('../utils/validate')
 
 const sumOf = (products) => products.reduce((total, { price, quantity }) => total + price * quantity, 0)
 
@@ -30,7 +30,7 @@ class DiscountService {
         if (type === ENUM_DISCOUNT_TYPE.percentage && value > 100) throw new BadRequestError('A percentage cannot be over 100')
         if (!Array.isArray(productIds)) throw new BadRequestError('productIds must be a list')
 
-        const discount_code = toText(code, 'code').toUpperCase()
+        const discount_code = toCode(code, 'code')
         if (await findDiscount({ code: discount_code, shopId })) throw new ConflictRequestError('This code already exists')
 
         return await createDiscount({
@@ -53,7 +53,7 @@ class DiscountService {
 
     static async getAllDiscountAvailableWithProduct({ code, shopId, ...paging }) {
         const shop = toObjectId(shopId, 'shopId')
-        const found = await findDiscount({ code: toText(code, 'code').toUpperCase(), shopId: shop })
+        const found = await findDiscount({ code: toCode(code, 'code'), shopId: shop })
         if (!found?.discount_is_active) throw new NotFoundError('Discount not available')
 
         const isSpecific = found.discount_applies_to === ENUM_DISCOUNT_APPLIES_TO.specific
@@ -90,7 +90,7 @@ class DiscountService {
     /** Checks every rule of a code against priced products and works out the discount. */
     static async applyDiscount({ codeId, userId, shopId, products, session }) {
         const found = await findDiscount({
-            code: toText(codeId, 'codeId').toUpperCase(),
+            code: toCode(codeId, 'codeId'),
             shopId: toObjectId(shopId, 'shopId'),
             session
         })
@@ -131,7 +131,7 @@ class DiscountService {
     }
 
     static async deleteDiscount({ shopId, codeId }) {
-        const code = toText(codeId, 'codeId').toUpperCase()
+        const code = toCode(codeId, 'codeId')
         const removed = await withTransaction(session => removeDiscount({ shopId, code, session }))
         if (!removed) throw new NotFoundError('Discount not found')
         return removed

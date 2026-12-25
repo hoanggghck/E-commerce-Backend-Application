@@ -23,6 +23,8 @@
       "PowerShell(npm run move-discount-uses*)",
       "Bash(npm run add-comment-paths*)",
       "PowerShell(npm run add-comment-paths*)",
+      "Bash(npm run build-indexes*)",
+      "PowerShell(npm run build-indexes*)",
       "Bash(node scripts/*)",
       "PowerShell(node scripts/*)"
     ]

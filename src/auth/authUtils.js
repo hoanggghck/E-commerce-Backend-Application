@@ -63,6 +63,5 @@ const authenticationRefresh = asyncHandle(async (req, res, next) => {
 module.exports = {
     createTokenPair,
     authentication,
-    authenticationRefresh,
-    verifyJWT
+    authenticationRefresh
 }

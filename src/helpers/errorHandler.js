@@ -1,6 +1,6 @@
 'use strict'
 
-const { StatusCodes, ReasonPhrases } = require('../utils')
+const { isDuplicateKey, StatusCodes, ReasonPhrases } = require('../utils')
 
 /** Turns any thrown error into a status and a message that is safe to show. */
 const toErrorResponse = (err) => {
@@ -17,7 +17,7 @@ const toErrorResponse = (err) => {
         case 'MulterError':
             return { status: StatusCodes.BAD_REQUEST, message: err.message }
     }
-    if (err.code === 11000) return { status: StatusCodes.CONFLICT, message: 'It already exists' }
+    if (isDuplicateKey(err)) return { status: StatusCodes.CONFLICT, message: 'It already exists' }
 
     return { status: StatusCodes.INTERNAL_SERVER_ERROR, message: ReasonPhrases.INTERNAL_SERVER_ERROR }
 }

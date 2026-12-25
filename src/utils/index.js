@@ -5,6 +5,9 @@ const {Types} = require('mongoose')
 
 const convertToObjectId = id => new Types.ObjectId(id)
 
+/** A unique index refused the write */
+const isDuplicateKey = error => error.code === 11000
+
 const roundMoney = value => Math.round(value * 100) / 100
 
 const getInforData = ({ fields = [], object = {} }) => {
@@ -53,6 +56,7 @@ module.exports = {
     removeUnderfineValueInObject,
     updateNestedObject,
     convertToObjectId,
+    isDuplicateKey,
     roundMoney,
     StatusCodes: require('./statusCodes.js'),
     ReasonPhrases: require('./reasonPhrases'),

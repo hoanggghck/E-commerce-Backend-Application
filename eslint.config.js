@@ -66,10 +66,7 @@ module.exports = [
         // src/tests/ holds experiments with RabbitMQ, Kafka, Redis and MySQL. They are not part of the API.
         ignores: [
             'node_modules/**',
-            'src/tests/**',
-            // Left over from those experiments. Nothing in the API requires them.
-            'src/services/redis.service.js',
-            'src/helpers/check.connect.js'
+            'src/tests/**'
         ]
     },
     js.configs.recommended,

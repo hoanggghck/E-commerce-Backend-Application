@@ -7,7 +7,7 @@ const { findActiveCart, completeCart } = require('../models/repositories/cart.re
 const { reserveStock, findShortItem, lowerShownQuantity } = require('../models/repositories/inventory.repo')
 const { findProductsOnSale } = require('../models/repositories/product.repo')
 const { roundMoney } = require('../utils')
-const { toObjectId, toPaging, toText } = require('../utils/validate')
+const { toCode, toObjectId, toPaging, toText } = require('../utils/validate')
 const DiscountService = require('./discount.service')
 const { pushNotiToSystem } = require('./notification.service')
 
@@ -18,7 +18,7 @@ const readDiscounts = (discounts = []) => {
     if (!Array.isArray(discounts)) throw new BadRequestError('discounts must be a list')
     return new Map(discounts.map(item => [
         toObjectId(item?.shopId, 'shopId').toString(),
-        toText(item?.codeId, 'codeId').toUpperCase()
+        toCode(item?.codeId, 'codeId')
     ]))
 }
 

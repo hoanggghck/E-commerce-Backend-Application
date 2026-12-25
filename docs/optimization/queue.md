@@ -198,7 +198,7 @@ Deploy notes: Nginx is outside the repo. The owner copies the settings, runs `su
 Claim: `amqplib`, `kafkajs` and `redis` are used only by experiments or dead files, and `crypto-js` nowhere.
 After: the first three are dev dependencies and `crypto-js` is gone. No version in the lock file changed.
 Checked: with `npm ci --omit=dev` in a folder of its own, the API starts against a database in memory and answers `/check` with 200, a request without a key with 403 and an unknown route with 404. The proof the item asked for, `npm test` after that install, cannot run: lint and the test database are dev dependencies themselves. `npm test` passes with all packages.
-`src/services/redis.service.js`, `src/services/redisPubSub.service.js` and `src/helpers/check.connect.js` are not reached from `server.js`. They are still there.
+`src/services/redis.service.js`, `src/services/redisPubSub.service.js` and `src/helpers/check.connect.js` were not reached from `server.js`. The first and the last are gone since, and the second moved to `src/tests/`, whose experiments use it.
 Changed: package.json, package-lock.json
 Deploy notes: none. The server installs all packages until P3-2.
 

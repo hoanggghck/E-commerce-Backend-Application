@@ -19,6 +19,9 @@ const toText = (value, name) => {
     return value.trim()
 }
 
+/** Discount codes are stored in capitals */
+const toCode = (value, name) => toText(value, name).toUpperCase()
+
 const toQuantity = (value, name = 'quantity', min = 1) => {
     const number = Number(value)
     if (value === null || value === '' || !Number.isInteger(number) || number < min) {
@@ -34,4 +37,4 @@ const toPaging = ({ limit = 50, page = 1 } = {}) => ({
     page: toQuantity(page, 'page')
 })
 
-module.exports = { toObjectId, toText, toQuantity, toPaging }
+module.exports = { toObjectId, toText, toCode, toQuantity, toPaging }
