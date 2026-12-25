@@ -20,7 +20,7 @@ One run handles one item. A small change with its own numbers can be judged and 
 
 ## Steps
 
-1. **Read the queue and pick the item.** Read `CLAUDE.md` hard rules if they are not already in context.
+1. **Read the queue and pick the item.** Read `docs/decisions.md`, and the hard rules in `CLAUDE.md` if they are not already in context.
 
 2. **If the item is `blocked: Dn`,** ask the owner the question from the Decisions table, with the recommendation first. Write the answer into the table. If the answer changes what the item says, rewrite the item to match, then go on. If the owner does not decide, stop here.
 
@@ -51,7 +51,7 @@ One run handles one item. A small change with its own numbers can be judged and 
    - Not better, or within the noise: undo the change, status `no-gain`. This is a good result. It removes a wrong claim from the list.
    - Worse somewhere else (a write got slower because of a new index, for example): put both numbers in the result and let the owner choose.
 
-10. **Record.** Set the status in the table and add an entry at the top of Results, in the shape of the example at the bottom of the queue file: the claim, before, after, files changed, deploy notes.
+10. **Record.** Set the status in the table and add an entry at the top of Results, in the shape of the example at the bottom of the queue file: the claim, before, after, files changed, deploy notes. When the result settles something a later change could undo, add a row to `docs/decisions.md`.
 
 11. **Report** to the owner: the item, the two numbers, what was changed, deploy notes if any, and which item is next. Then stop. Do not start the next item in the same run.
 
@@ -68,6 +68,6 @@ Some changes are safe in the tests and still need care on a live database. Write
 
 - **Numbers are measured, never estimated.** If a measurement cannot be made, write "not measured" and the reason. Do not fill in what it would probably be.
 - **`bench/` and migrations run on `mongodb-memory-server` only.** Never on the database in `.env`; it may be production. Running a migration on a real database is the owner's step.
-- **No commit and no push without a yes.** A push to `main` deploys. When the owner asks for a commit, it is one commit per item, and the message starts with the item id.
+- **No commit and no push without a yes.** A push to `main` deploys. When the owner asks for a commit, `/review-diff` comes first. It is one commit per item, and the message starts with the item id.
 - **A new dependency needs a yes** before it is installed. P0-3 names one.
 - **The frozen behaviours stay frozen**: no overselling, no code used past its limit, one order per cart, refresh tokens that work once, prices from the database. An item that makes one of these faster and less certain is not done.

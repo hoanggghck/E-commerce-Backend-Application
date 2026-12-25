@@ -18,13 +18,13 @@ It does not check layout. There is no formatter; spacing, quotes and semicolons 
 
 | Where | What happens when lint fails |
 |---|---|
+| The agent edits a file | `.claude/hooks/lint-on-edit.js` hands the errors back at once |
 | `npm run lint` | Exits with an error. A warning counts as a failure |
 | `npm test` | Runs lint first (`pretest`). The tests do not start |
 | `git commit` | `.githooks/pre-commit` refuses the commit |
+| A pull request, or a push to `main` | The `test` job fails, and the deploy does not start |
 
-The hook is turned on once in every clone: `git config core.hooksPath .githooks`.
-
-The deploy does not run lint or tests yet. That is item P3-2 in `docs/optimization/queue.md`; until it is done, the gate on this machine is the only one.
+The commit hook is turned on once in every clone: `git config core.hooksPath .githooks`. The other gates are in `gates.md`.
 
 ## When lint fails
 
