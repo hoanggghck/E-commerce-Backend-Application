@@ -1,0 +1,5 @@
+#!/bin/sh
+# Refuses a message that is not in English and, in a Claude Code session, a change nobody reviewed.
+# Turned on together with pre-commit: git config core.hooksPath .githooks
+
+node .claude/hooks/review-gate.js --check "$1"
